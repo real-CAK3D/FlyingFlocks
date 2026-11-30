@@ -240,7 +240,8 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         val wrapped = if (kali) "proot-distro login kali -- bash -lc ${TermuxRunner.shq(c)}" else c
         push((if (kali) "kali" else "termux") + " \$ $c", T_CYAN)
         TermuxRunner.run(ctx, wrapped) { r ->
-            if (r.err != 0) {
+            // Termux uses err == -1 (ERRNO_SUCCESS) for success; only > 0 is a real plugin error.
+            if (r.err > 0) {
                 push("✗ ${r.errmsg ?: "Termux error ${r.err}"}", T_RED)
                 push("  if first run: type 'setup' (allow-external-apps + RUN_COMMAND).", T_MUTED)
             }
