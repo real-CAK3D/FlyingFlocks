@@ -12,8 +12,8 @@ android {
         applicationId = "com.cak3d.biscuitmesh"
         minSdk = 26
         targetSdk = 36
-        versionCode = 256
-        versionName = "0.240.0"
+        versionCode = 257
+        versionName = "0.241.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

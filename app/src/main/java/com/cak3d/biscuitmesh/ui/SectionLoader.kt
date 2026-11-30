@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -111,22 +112,36 @@ val LOADER_ASSETS: Map<String, String> = mapOf(
     "misc" to "misc.html",
 )
 
-/** A bundled HTML/canvas loader rendered full-bleed over a transparent background. */
+/**
+ * A bundled HTML/canvas loader rendered full-bleed. The WebView is painted with the theme's own
+ * background colour (opaque) rather than left transparent: a transparent, hardware-accelerated
+ * WebView fails to composite on many devices and paints nothing, which blanked every loader. The
+ * backdrop behind each loader is already this same colour, so an opaque fill looks identical but is
+ * guaranteed to draw.
+ */
 @Composable
 private fun AssetLoaderWeb(asset: String, modifier: Modifier = Modifier) {
+    val bg = MaterialTheme.colorScheme.background.toArgb()
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(bg)
                 settings.javaScriptEnabled = true
                 settings.useWideViewPort = false
                 settings.loadWithOverviewMode = false
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                        android.util.Log.d("LoaderWeb", "${m.message()} @${m.sourceId()}:${m.lineNumber()}")
+                        return true
+                    }
+                }
                 loadUrl("file:///android_asset/loaders/$asset")
             }
         },
+        update = { it.setBackgroundColor(bg) },
     )
 }
 
