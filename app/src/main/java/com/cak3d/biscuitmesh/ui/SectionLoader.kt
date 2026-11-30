@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -142,7 +143,7 @@ fun WebLoaderGate(asset: String, content: @Composable () -> Unit) {
     if (loading) {
         val (title, theme, icon) = gateSpec(asset)
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            SectionLoader(title = title, accent = LOADER_GREEN, icon = icon, seed = asset.hashCode(), theme = theme)
+            SectionLoader(title = title, accent = LOADER_GREEN, icon = icon, seed = asset.hashCode(), theme = theme, route = asset)
         }
     }
 }
@@ -170,7 +171,7 @@ fun SectionLoader(
     modifier: Modifier = Modifier,
     subtitle: String = "INITIALIZING",
     theme: LoaderTheme = LoaderTheme.NETWORK,
-    @Suppress("UNUSED_PARAMETER") route: String? = null,
+    route: String? = null,
 ) {
     // Loaders are drawn natively in Compose (below). The bundled-HTML WebView path was removed: a
     // WebView on this device drew only its background and never composited the page, so every loader
@@ -221,31 +222,53 @@ fun SectionLoader(
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(100f, tween(1350, easing = LinearEasing)) }
 
+    // True elapsed seconds, matching each bespoke design's `T = (now - t0) / 1000`. Monotonic, so the
+    // transcribed canvas math advances exactly as it did in the browser preview.
+    var elapsed by remember { mutableStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { now -> elapsed = (now - start) / 1_000_000_000f }
+    }
+
+    // Does this route have a bespoke, signed-off design? If so draw it (self-contained — no generic
+    // theme spinner and no centre icon); otherwise fall back to the category [theme].
+    val artStem = remember(route) {
+        route?.let { r -> LOADER_ASSETS[r]?.removeSuffix(".html") ?: r.removeSuffix(".html") }
+    }
+    val hasArt = artStem != null && artStem in com.cak3d.biscuitmesh.ui.loaders.LOADER_ART_STEMS
+
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(210.dp)) {
-                    val r = size.minDimension / 2f * 0.82f
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    when (theme) {
-                        LoaderTheme.NETWORK -> drawNetwork(accent, nodes, edges, hotspots, spin, pulse, breathe, c, r)
-                        LoaderTheme.RADAR -> drawRadar(accent, spin, c, r)
-                        LoaderTheme.EQUALIZER -> drawEqualizer(accent, phase, c, r)
-                        LoaderTheme.ORBIT -> drawOrbit(accent, spin, c, r)
-                        LoaderTheme.SONAR -> drawSonar(accent, pulse, c, r)
-                        LoaderTheme.BROADCAST -> drawBroadcast(accent, pulse, c, r)
-                        LoaderTheme.BARS -> drawBars(accent, phase, c, r)
-                        LoaderTheme.GEARS -> drawGears(accent, spin, c, r)
-                        LoaderTheme.WAVEFORM -> drawWaveform(accent, phase, c, r)
-                        LoaderTheme.HELIX -> drawHelix(accent, spin, c, r)
-                        LoaderTheme.PULSAR -> drawPulsar(accent, spin, pulse, c, r)
-                        LoaderTheme.RIPPLE -> drawRipple(accent, pulse, c, r)
-                        LoaderTheme.RINGS -> drawRings(accent, spin, c, r)
-                        LoaderTheme.COMET -> drawComet(accent, spin, c, r)
-                        LoaderTheme.SPIRAL -> drawSpiral(accent, spin, c, r)
+                if (hasArt) {
+                    Canvas(Modifier.size(300.dp)) {
+                        val s = size.minDimension / 460f
+                        com.cak3d.biscuitmesh.ui.loaders.drawLoaderArt(artStem!!, accent, elapsed, s)
                     }
+                } else {
+                    Canvas(Modifier.size(210.dp)) {
+                        val r = size.minDimension / 2f * 0.82f
+                        val c = Offset(size.width / 2f, size.height / 2f)
+                        when (theme) {
+                            LoaderTheme.NETWORK -> drawNetwork(accent, nodes, edges, hotspots, spin, pulse, breathe, c, r)
+                            LoaderTheme.RADAR -> drawRadar(accent, spin, c, r)
+                            LoaderTheme.EQUALIZER -> drawEqualizer(accent, phase, c, r)
+                            LoaderTheme.ORBIT -> drawOrbit(accent, spin, c, r)
+                            LoaderTheme.SONAR -> drawSonar(accent, pulse, c, r)
+                            LoaderTheme.BROADCAST -> drawBroadcast(accent, pulse, c, r)
+                            LoaderTheme.BARS -> drawBars(accent, phase, c, r)
+                            LoaderTheme.GEARS -> drawGears(accent, spin, c, r)
+                            LoaderTheme.WAVEFORM -> drawWaveform(accent, phase, c, r)
+                            LoaderTheme.HELIX -> drawHelix(accent, spin, c, r)
+                            LoaderTheme.PULSAR -> drawPulsar(accent, spin, pulse, c, r)
+                            LoaderTheme.RIPPLE -> drawRipple(accent, pulse, c, r)
+                            LoaderTheme.RINGS -> drawRings(accent, spin, c, r)
+                            LoaderTheme.COMET -> drawComet(accent, spin, c, r)
+                            LoaderTheme.SPIRAL -> drawSpiral(accent, spin, c, r)
+                        }
+                    }
+                    Icon(icon, contentDescription = null, tint = accent.copy(alpha = breathe), modifier = Modifier.size(28.dp))
                 }
-                Icon(icon, contentDescription = null, tint = accent.copy(alpha = breathe), modifier = Modifier.size(28.dp))
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -555,6 +578,7 @@ fun FlockedUpSplash(onDone: () -> Unit) {
             seed = 7,
             subtitle = "SURVEILLANCE ONLINE",
             theme = LoaderTheme.NETWORK,
+            route = "crow-globe-splash", // the bespoke orbiting-crows globe
         )
     }
 }
