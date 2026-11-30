@@ -237,7 +237,15 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             push("Termux not installed — get it from F-Droid, then type 'setup'.", T_RED)
             return
         }
-        val wrapped = if (kali) "proot-distro login kali -- bash -lc ${TermuxRunner.shq(c)}" else c
+        // KALI: run inside Kali whichever way it's installed — NetHunter rootless (nethunter/nh)
+        // or proot-distro — else print how to install it.
+        val inner = TermuxRunner.shq(c)
+        val wrapped = if (kali)
+            "if command -v nethunter >/dev/null 2>&1; then nethunter bash -lc $inner; " +
+                "elif command -v nh >/dev/null 2>&1; then nh bash -lc $inner; " +
+                "elif proot-distro list 2>/dev/null | grep -qiw kali; then proot-distro login kali -- bash -lc $inner; " +
+                "else echo 'Kali not installed. In Termux run:  pkg install wget && wget -O - https://offs.ec/2MceZWr | bash'; fi"
+        else c
         push((if (kali) "kali" else "termux") + " \$ $c", T_CYAN)
         TermuxRunner.run(ctx, wrapped) { r ->
             // Termux uses err == -1 (ERRNO_SUCCESS) for success; only > 0 is a real plugin error.
