@@ -237,13 +237,19 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             push("Termux not installed — get it from F-Droid, then type 'setup'.", T_RED)
             return
         }
-        // KALI: run inside Kali whichever way it's installed — NetHunter rootless (nethunter/nh)
-        // or proot-distro — else print how to install it.
+        // KALI: run inside Kali whichever way it's installed.
+        // NetHunter rootless's `nethunter` is TTY-oriented and swallows inherited stdout when run
+        // headlessly (via RUN_COMMAND, no TTY). So run the command redirecting to a file inside
+        // Kali's /tmp — which is the shared ~/kali-ar*64/tmp — then read it back from Termux.
+        // Fall back to proot-distro, else print how to install Kali.
         val inner = TermuxRunner.shq(c)
         val wrapped = if (kali)
-            "if command -v nethunter >/dev/null 2>&1; then nethunter bash -lc $inner; " +
-                "elif command -v nh >/dev/null 2>&1; then nh bash -lc $inner; " +
-                "elif proot-distro list 2>/dev/null | grep -qiw kali; then proot-distro login kali -- bash -lc $inner; " +
+            "R=\$(ls -d \$HOME/kali-ar*64 2>/dev/null | head -1); " +
+                "if command -v nethunter >/dev/null 2>&1 && [ -n \"\$R\" ]; then " +
+                "O=\"\$R/tmp/.flockedup.out\"; " +
+                "nethunter bash -c \"sh -c $inner > /tmp/.flockedup.out 2>&1\" </dev/null; " +
+                "cat \"\$O\" 2>/dev/null; rm -f \"\$O\"; " +
+                "elif proot-distro list 2>/dev/null | grep -qiw kali; then proot-distro login kali -- sh -c $inner; " +
                 "else echo 'Kali not installed. In Termux run:  pkg install wget && wget -O - https://offs.ec/2MceZWr | bash'; fi"
         else c
         push((if (kali) "kali" else "termux") + " \$ $c", T_CYAN)
