@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hunts (current) preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">HUNTS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0% (current: radar)</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=200,R=110,TAU=Math.PI*2;
+const blips=[[0.6,0.55],[2.1,0.8],[3.5,0.4],[4.8,0.68],[5.6,0.5]];
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;const spin=T*1.15;x.clearRect(0,0,460,460);
+x.globalAlpha=0.06;x.fillStyle=AC;x.beginPath();x.arc(cx,cy,R,0,7);x.fill();
+x.strokeStyle=AC;x.lineWidth=1;for(let ring=1;ring<=3;ring++){x.globalAlpha=0.16;x.beginPath();x.arc(cx,cy,R*ring/3,0,7);x.stroke();}
+x.globalAlpha=0.14;x.beginPath();x.moveTo(cx-R,cy);x.lineTo(cx+R,cy);x.moveTo(cx,cy-R);x.lineTo(cx,cy+R);x.stroke();
+for(let k=0;k<=20;k++){const a=spin-k*0.05;x.globalAlpha=(1-k/20)*0.3;x.lineWidth=2;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);x.stroke();}
+x.globalAlpha=1;x.lineWidth=2.5;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(spin)*R,cy+Math.sin(spin)*R);x.stroke();
+x.fillStyle=AC;for(const[ba,bf]of blips){let past=(spin-ba)%TAU;if(past<0)past+=TAU;const lit=Math.pow(1-past/TAU,3);
+const ox=cx+Math.cos(ba)*R*bf,oy=cy+Math.sin(ba)*R*bf;x.globalAlpha=0.15+0.85*lit;x.beginPath();x.arc(ox,oy,2+3*lit,0,7);x.fill();}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'% (current: radar)';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

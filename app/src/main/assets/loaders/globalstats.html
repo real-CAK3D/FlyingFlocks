@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Global Stats preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">GLOBAL STATS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=196;
+const N=9,bars=[];let s=4;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return (s>>>8)/16777216;};
+for(let i=0;i<N;i++)bars.push({base:0.3+rnd()*0.5,amp:0.15+rnd()*0.2,sp:0.5+rnd()*0.6,ph:rnd()*7});
+// tiny spinning dot-globe
+const gn=[];for(let i=0;i<16;i++){const yy=1-2*(i+0.5)/16,rr=Math.sqrt(Math.max(0,1-yy*yy)),th=i*2.399;gn.push([rr*Math.cos(th),yy,rr*Math.sin(th)]);}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// tiny globe
+const spin=T*0.8,gx=cx-92,gy=cy-66,gr=18;x.globalAlpha=0.14;x.strokeStyle=AC;x.lineWidth=1;x.beginPath();x.arc(gx,gy,gr,0,7);x.stroke();
+for(const n of gn){const X=n[0]*Math.cos(spin)+n[2]*Math.sin(spin),Z=-n[0]*Math.sin(spin)+n[2]*Math.cos(spin);const f=(Z+1)/2;x.globalAlpha=0.2+0.6*f;x.fillStyle=AC;x.beginPath();x.arc(gx+X*gr,gy-n[1]*gr,0.8+1.3*f,0,7);x.fill();}
+// big ticking counter
+x.globalAlpha=0.95;x.fillStyle=AC;x.font='bold 24px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';
+const tot=(2481002+Math.floor(T*137)).toLocaleString();x.fillText(tot,cx-56,cy-84);
+x.globalAlpha=0.5;x.font='9px ui-monospace,monospace';x.fillText('DEVICES SEEN',cx-56,cy-68);
+// bars (NO line on top)
+const span=236,bw=span/N*0.62,baseY=cy+86,left=cx-span/2;
+for(let i=0;i<N;i++){const b=bars[i];const h=140*(b.base+b.amp*Math.sin(T*b.sp+b.ph));const bx=left+(i+0.5)*(span/N);
+x.globalAlpha=0.35+0.5*(h/140);x.fillStyle=AC;x.beginPath();x.roundRect(bx-bw/2,baseY-h,bw,h,3);x.fill();}
+// baseline
+x.globalAlpha=0.25;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();x.moveTo(left,baseY);x.lineTo(left+span,baseY);x.stroke();
+// mini stat rows
+x.globalAlpha=0.6;x.fillStyle=AC;x.font='10px ui-monospace,monospace';x.textAlign='left';
+x.fillText('NODES '+(1200+Math.floor(T*2)),cx+28,cy-62);x.textAlign='right';x.fillText('+'+(Math.floor(T*3)%90)+'/s',cx+112,cy-62);
+x.textAlign='left';x.globalAlpha=0.45;x.fillText('COUNTRIES 47',cx+28,cy-46);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

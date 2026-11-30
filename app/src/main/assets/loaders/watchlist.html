@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watchlist preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">WATCHLIST</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const PX=104,PY=112,PW=252,PH=196,HDR=PY+30,ROWH=27,N=6;
+const rows=[];let s=5;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s;};
+for(let i=0;i<N;i++){const h=i=>((rnd()>>(0))&0xff).toString(16).padStart(2,'0').toUpperCase();rows.push({id:h()+':'+h()+':'+h(),flag:i===1||i===4,sig:1+rnd()%4});}
+function eye(ex,ey,s2,al){x.globalAlpha=al;x.strokeStyle=AC;x.fillStyle=AC;x.lineWidth=1.6;
+x.beginPath();x.moveTo(ex-s2,ey);x.quadraticCurveTo(ex,ey-s2*0.8,ex+s2,ey);x.quadraticCurveTo(ex,ey+s2*0.8,ex-s2,ey);x.closePath();x.stroke();
+x.beginPath();x.arc(ex,ey,s2*0.34,0,7);x.fill();}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// panel
+x.globalAlpha=0.06;x.fillStyle=AC;x.fillRect(PX,PY,PW,PH);x.globalAlpha=0.35;x.strokeStyle=AC;x.lineWidth=1.4;x.strokeRect(PX,PY,PW,PH);
+// header
+eye(PX+16,PY+15,8,0.9);x.globalAlpha=0.8;x.fillStyle=AC;x.font='bold 11px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';x.fillText('WATCHING '+rows.filter(r=>r.flag).length,PX+30,PY+15);
+x.globalAlpha=0.3;x.beginPath();x.moveTo(PX+8,HDR);x.lineTo(PX+PW-8,HDR);x.stroke();
+// scan band
+const scanY=HDR+((T*44)%(PH-(HDR-PY)+ROWH))-ROWH/2;
+x.globalAlpha=0.1;x.fillStyle=AC;x.fillRect(PX+2,scanY-ROWH/2,PW-4,ROWH);
+x.globalAlpha=0.7;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();x.moveTo(PX+2,scanY+ROWH/2);x.lineTo(PX+PW-2,scanY+ROWH/2);x.stroke();
+// rows
+x.save();x.beginPath();x.rect(PX,HDR,PW,PH-(HDR-PY));x.clip();
+rows.forEach((r,i)=>{const y=HDR+14+i*ROWH;const near=Math.abs(y-scanY)<ROWH/2;const lit=near||r.flag;
+// status dot
+x.globalAlpha=r.flag?1:0.4;x.fillStyle=AC;x.beginPath();x.arc(PX+16,y,r.flag?3:2.2,0,7);x.fill();
+// id
+x.globalAlpha=lit?0.95:0.5;x.font='12px ui-monospace,monospace';x.textAlign='left';x.fillText(r.id,PX+28,y);
+// signal bars
+for(let b=0;b<4;b++){x.globalAlpha=b<r.sig?(lit?0.9:0.5):0.15;x.fillRect(PX+150+b*7,y+4-b*2-2,5,4+b*2);}
+// flagged target marker (pulsing crosshair)
+if(r.flag){const pl=0.5+0.5*Math.sin(T*4+i);x.globalAlpha=0.4+0.5*pl;x.strokeStyle=AC;x.lineWidth=1.4;
+const mx=PX+PW-18;x.beginPath();x.arc(mx,y,6+pl*2,0,7);x.stroke();
+x.beginPath();x.moveTo(mx-9,y);x.lineTo(mx-4,y);x.moveTo(mx+4,y);x.lineTo(mx+9,y);x.moveTo(mx,y-9);x.lineTo(mx,y-4);x.moveTo(mx,y+4);x.lineTo(mx,y+9);x.stroke();}});
+x.restore();
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

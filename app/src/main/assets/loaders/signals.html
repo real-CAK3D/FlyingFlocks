@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signals preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">SIGNALS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; AGGREGATING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const FT=new URLSearchParams(location.search).get('t');
+const cx=230,cy=196;
+// signal sources: each streams a glyph inward on a loop, kind 0=wifi 1=bt 2=rf
+const srcs=[];let s=3;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return (s>>>8)/16777216;};
+for(let i=0;i<12;i++)srcs.push({a:rnd()*6.2832,r0:118+rnd()*34,kind:(rnd()*3)|0,off:rnd(),sp:0.42+rnd()*0.3});
+function wifi(gx,gy,sz,al){x.globalAlpha=al;x.strokeStyle=AC;x.lineWidth=1.4;for(let k=1;k<=3;k++){x.beginPath();x.arc(gx,gy+sz*0.6,sz*0.45*k,-2.2,-0.94);x.stroke();}x.globalAlpha=al;x.fillStyle=AC;x.beginPath();x.arc(gx,gy+sz*0.6,1.4,0,7);x.fill();}
+function bt(gx,gy,sz,al){const w=sz*0.5,h=sz;x.globalAlpha=al;x.strokeStyle=AC;x.lineWidth=1.5;x.lineJoin='round';x.beginPath();x.moveTo(gx-w,gy+h*0.5);x.lineTo(gx+w,gy-h*0.5);x.lineTo(gx,gy-h);x.lineTo(gx,gy+h);x.lineTo(gx+w,gy+h*0.5);x.lineTo(gx-w,gy-h*0.5);x.stroke();}
+function rf(gx,gy,sz,al){x.globalAlpha=al;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();for(let i=-sz;i<=sz;i+=1.5){const yy=gy+Math.sin(i*0.6)*sz*0.5;if(i===-sz)x.moveTo(gx+i,yy);else x.lineTo(gx+i,yy);}x.stroke();}
+const glyph=[wifi,bt,rf];const kname=['WIFI','BT','RF'];
+let t0=performance.now();
+function frame(now){let T=(now-t0)/1000;if(FT!==null)T=parseFloat(FT);x.clearRect(0,0,460,460);
+// faint range rings
+x.strokeStyle=AC;x.globalAlpha=0.05;x.lineWidth=1;for(let k=1;k<=3;k++){x.beginPath();x.arc(cx,cy,48*k,0,7);x.stroke();}
+// sweeping collector beam
+const bA=(T*0.9)%(Math.PI*2);x.save();x.beginPath();x.arc(cx,cy,150,bA-0.5,bA);x.lineTo(cx,cy);x.closePath();x.clip();const g=x.createRadialGradient(cx,cy,10,cx,cy,150);g.addColorStop(0,'rgba(25,240,106,0.18)');g.addColorStop(1,'rgba(25,240,106,0)');x.fillStyle=g;x.globalAlpha=1;x.fillRect(0,0,460,460);x.restore();
+// streaming signals inward
+const counts=[0,0,0];
+srcs.forEach(c=>{const p=((T*c.sp)+c.off)%1;const r=c.r0*(1-p);const gx=cx+Math.cos(c.a)*r,gy=cy+Math.sin(c.a)*r;
+const near=1-r/c.r0;const al=0.25+0.6*near;const sz=5+near*4;
+// trail line
+x.globalAlpha=0.08+0.12*near;x.strokeStyle=AC;x.lineWidth=1;x.beginPath();x.moveTo(cx+Math.cos(c.a)*c.r0,cy+Math.sin(c.a)*c.r0);x.lineTo(gx,gy);x.stroke();
+glyph[c.kind](gx,gy,sz,al);
+if(p>0.9){counts[c.kind]++;const ab=(p-0.9)/0.1;x.globalAlpha=(1-ab)*0.5;x.strokeStyle=AC;x.lineWidth=1.4;x.beginPath();x.arc(cx,cy,10+ab*16,0,7);x.stroke();}});
+// central collector hub
+const pulse=(T*2)%1;x.globalAlpha=(1-pulse)*0.4;x.strokeStyle=AC;x.lineWidth=1.6;x.beginPath();x.arc(cx,cy,12+pulse*20,0,7);x.stroke();
+x.globalAlpha=0.9;x.fillStyle=AC;x.beginPath();x.arc(cx,cy,7,0,7);x.fill();x.globalAlpha=0.3;x.beginPath();x.arc(cx,cy,12,0,7);x.strokeStyle=AC;x.lineWidth=2;x.stroke();
+// running total
+const tot=Math.floor(T*7)+12;x.globalAlpha=0.85;x.fillStyle=AC;x.font='bold 12px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';x.fillText(tot+' SIGNALS',cx,cy+150);
+// legend chips with live-ish counts by kind
+const leg=[[0,'WIFI'],[1,'BT'],[2,'RF']];let lx=66;
+for(const[k,nm]of leg){x.globalAlpha=0.9;glyph[k](lx,58,7,0.9);x.globalAlpha=0.6;x.fillStyle=AC;x.font='10px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';x.fillText(nm,lx+12,58);lx+=110;}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

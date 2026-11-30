@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Store preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">STORE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=232,cy=214;
+const items=[];for(let i=0;i<5;i++)items.push({sx:cx-70+Math.random()*40,ph:i/5,sz:9+Math.random()*5,rate:0.45+Math.random()*0.1});
+const bx=cx+4,by=cy+6;
+let t0=performance.now();
+function cart(){x.strokeStyle=AC;x.lineWidth=2.4;x.globalAlpha=0.9;
+// basket trapezoid
+x.beginPath();x.moveTo(cx-36,cy+12);x.lineTo(cx+42,cy+12);x.lineTo(cx+28,cy+44);x.lineTo(cx-22,cy+44);x.closePath();x.stroke();
+// mesh
+x.globalAlpha=0.3;x.lineWidth=1;for(let i=1;i<4;i++){const t=i/4;x.beginPath();x.moveTo(cx-36+(78)*t,cy+12);x.lineTo(cx-22+(50)*t,cy+44);x.stroke();}
+x.beginPath();x.moveTo(cx-32,cy+23);x.lineTo(cx+39,cy+23);x.moveTo(cx-27,cy+34);x.lineTo(cx+33,cy+34);x.stroke();
+// handle
+x.globalAlpha=0.9;x.lineWidth=2.4;x.beginPath();x.moveTo(cx-36,cy+12);x.lineTo(cx-50,cy-18);x.lineTo(cx-62,cy-18);x.stroke();
+// wheels
+x.globalAlpha=0.9;for(const wx of[cx-20,cx+22]){x.beginPath();x.arc(wx,cy+54,6,0,7);x.stroke();}
+x.fillStyle=AC;for(const wx of[cx-20,cx+22]){x.globalAlpha=0.5;x.beginPath();x.arc(wx,cy+54,2,0,7);x.fill();}}
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+let landed=0;
+// items arcing into the cart (behind cart front)
+for(const it of items){const p=((T*it.rate)+it.ph)%1;landed+=Math.floor((T*it.rate)+it.ph);
+if(p<0.86){const ix=it.sx+(bx-it.sx)*p,iy=(cy-78)+(by-(cy-78))*p-70*Math.sin(p*Math.PI);
+const al=p<0.1?p/0.1:(p>0.75?(0.86-p)/0.11:1);x.globalAlpha=0.85*al;x.strokeStyle=AC;x.fillStyle=AC;x.lineWidth=1.6;
+x.save();x.translate(ix,iy);x.rotate(p*3);x.globalAlpha=0.15*al;x.fillRect(-it.sz/2,-it.sz/2,it.sz,it.sz);
+x.globalAlpha=0.85*al;x.strokeRect(-it.sz/2,-it.sz/2,it.sz,it.sz);x.beginPath();x.moveTo(-it.sz/2,-it.sz/6);x.lineTo(it.sz/2,-it.sz/6);x.stroke();x.restore();}}
+cart();
+// price (feathers) ticking up
+const total=1240+Math.floor(T*53);x.globalAlpha=0.85;x.fillStyle=AC;x.font='bold 15px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';
+// feather glyph
+const fx=cx-54,fy=cy+86;x.save();x.translate(fx,fy);x.rotate(-0.5);x.strokeStyle=AC;x.lineWidth=1.3;x.beginPath();x.moveTo(0,8);x.lineTo(0,-8);x.stroke();
+for(let k=-5;k<6;k+=2){const w=(1-Math.abs(k)/8)*4.5;x.beginPath();x.moveTo(0,k);x.lineTo(-w,k-w*0.5);x.moveTo(0,k);x.lineTo(w,k-w*0.5);x.stroke();}x.restore();
+x.fillText(total.toLocaleString(),cx-40,cy+86);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

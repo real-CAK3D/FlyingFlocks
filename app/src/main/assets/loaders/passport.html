@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Passport preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">PASSPORT</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=206;const PGX=cx-108,PGY=cy-92,PGW=216,PGH=184;
+const spots=[[0.26,0.3,-0.3],[0.68,0.26,0.2],[0.44,0.55,0.5],[0.74,0.62,-0.25],[0.3,0.74,0.15]];
+const N=spots.length,highY=PGY-104;
+const CL=2.7,tD=0.5,tE=0.22,tA=0.5,tStampEnd=tD+N*tE;
+const sm=i=>[PGX+spots[i][0]*PGW,PGY+spots[i][1]*PGH];
+function stampMark(px,py,rot,a){x.save();x.translate(px,py);x.rotate(rot);x.globalAlpha=a;x.strokeStyle=AC;x.fillStyle=AC;x.lineWidth=1.6;
+x.beginPath();x.arc(0,0,20,0,7);x.stroke();x.globalAlpha=a*0.6;x.beginPath();x.arc(0,0,14,0,7);x.stroke();
+x.globalAlpha=a;x.beginPath();for(let k=0;k<10;k++){const ang=-1.5708+k*Math.PI/5,r=k%2?3:7;x.lineTo(Math.cos(ang)*r,Math.sin(ang)*r);}x.closePath();x.fill();
+x.globalAlpha=a*0.5;for(let k=0;k<12;k++){const ang=k*Math.PI/6;x.beginPath();x.moveTo(Math.cos(ang)*14,Math.sin(ang)*14);x.lineTo(Math.cos(ang)*18,Math.sin(ang)*18);x.stroke();}x.restore();}
+function drawDie(mx,dieY){x.strokeStyle=AC;x.fillStyle=AC;
+x.globalAlpha=0.85;x.beginPath();x.ellipse(mx,dieY-42,13,9,0,0,7);x.fill();
+x.globalAlpha=0.7;x.lineWidth=5;x.beginPath();x.moveTo(mx,dieY-36);x.lineTo(mx,dieY-18);x.stroke();
+x.globalAlpha=0.9;x.lineWidth=2;x.beginPath();x.moveTo(mx-20,dieY-18);x.lineTo(mx+20,dieY-18);x.lineTo(mx+16,dieY);x.lineTo(mx-16,dieY);x.closePath();x.stroke();
+x.globalAlpha=0.15;x.fillRect(mx-18,dieY-18,36,16);}
+let t0=performance.now();const FT=new URLSearchParams(location.search).get('t');
+function frame(now){const T=FT!==null?parseFloat(FT):(now-t0)/1000;x.clearRect(0,0,460,460);
+// page
+x.globalAlpha=0.07;x.fillStyle=AC;x.fillRect(PGX,PGY,PGW,PGH);
+x.globalAlpha=0.3;x.strokeStyle=AC;x.lineWidth=1.4;x.strokeRect(PGX,PGY,PGW,PGH);
+x.globalAlpha=0.18;x.lineWidth=1;x.beginPath();x.moveTo(cx,PGY+8);x.lineTo(cx,PGY+PGH-8);x.stroke();
+x.globalAlpha=0.14;for(let i=0;i<4;i++){const ly=PGY+20+i*12;x.beginPath();x.moveTo(PGX+14,ly);x.lineTo(PGX+70,ly);x.stroke();}
+x.strokeRect(PGX+PGW-74,PGY+16,52,60);
+const pt=T%CL;let dx,dy,placed=0,impactK=-1,impactR=0;
+if(pt<tD){const p=pt/tD,[sx,sy]=sm(0);dx=sx;dy=highY+((sy-11)-highY)*p;}
+else if(pt<tStampEnd){const u=pt-tD,k=Math.min(N-1,Math.floor(u/tE)),local=(u-k*tE)/tE;
+const[sx,sy]=sm(k),[px,py]=sm(Math.max(0,k-1));placed=k;
+if(local<0.4){const q=local/0.4;dx=px+(sx-px)*q;dy=(py-11)+((sy-11)-(py-11))*q;}
+else{const pl=(local-0.4)/0.6;dx=sx;dy=(sy-11)+11*Math.sin(pl*Math.PI);
+if(pl>0.5){placed=k+1;if(pl<0.8){impactK=k;impactR=(pl-0.5)/0.3;}}}}
+else if(pt<tStampEnd+tA){const p=(pt-tStampEnd)/tA,[sx,sy]=sm(N-1);dx=sx;dy=(sy-11)+(highY-(sy-11))*p;placed=N;}
+else{dx=sm(N-1)[0];dy=highY;placed=N;}
+for(let j=0;j<placed;j++){const[mx,my]=sm(j);stampMark(mx,my,spots[j][2],0.55);}
+if(impactK>=0){const[mx,my]=sm(impactK);x.globalAlpha=(1-impactR)*0.6;x.strokeStyle=AC;x.lineWidth=1.6;x.beginPath();x.arc(mx,my,22+impactR*22,0,7);x.stroke();}
+drawDie(dx,dy);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

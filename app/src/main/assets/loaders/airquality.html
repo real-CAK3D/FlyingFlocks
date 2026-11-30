@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Air Quality preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">AIR QUALITY</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const X0=58,X1=402,Y0=86,Y1=364,MAXN=7;
+function layout(n){const ar=4.2;let atoms,bonds=[];
+if(n<=1){atoms=[[0,0,ar+1]];}
+else if(n===2){atoms=[[-9,0,ar],[9,0,ar]];bonds=[[0,1,2]];}
+else if(n===3){atoms=[[-15,5,ar],[0,-7,ar+1],[15,5,ar]];bonds=[[0,1,1],[1,2,1]];}
+else if(n===4){atoms=[[0,0,ar+1.5],[-15,11,ar],[15,11,ar],[0,-18,ar]];bonds=[[0,1,1],[0,2,1],[0,3,1]];}
+else{atoms=[];const r=9+n*2.3;for(let i=0;i<n;i++){const a=i/n*6.2832-1.5708;atoms.push([Math.cos(a)*r,Math.sin(a)*r,ar]);}for(let i=0;i<n;i++)bonds.push([i,(i+1)%n,i%2?1:2]);}
+let R=0;for(const a of atoms)R=Math.max(R,Math.hypot(a[0],a[1])+a[2]);return{atoms,bonds,R};}
+let mols=[],flashes=[];
+function mk(n,ix,iy,vx,vy){return{n,x:ix,y:iy,vx,vy,ang:Math.random()*7,spin:(Math.random()-0.5)*2.4,age:0};}
+for(let i=0;i<9;i++)mols.push(mk(1+((Math.random()*3)|0),X0+Math.random()*(X1-X0),Y0+Math.random()*(Y1-Y0),(Math.random()-0.5)*110,(Math.random()-0.5)*110));
+function splitMol(m){const a=Math.floor(m.n/2),b=m.n-a,ux=Math.cos(m.ang),uy=Math.sin(m.ang),k=70;
+mols.push(mk(a,m.x-ux*10,m.y-uy*10,m.vx-ux*k,m.vy-uy*k));
+mols.push(mk(b,m.x+ux*10,m.y+uy*10,m.vx+ux*k,m.vy+uy*k));
+flashes.push({x:m.x,y:m.y,t:0});m.dead=true;}
+let t0=performance.now(),last=t0,splitT=1.2;
+function frame(now){let dt=(now-last)/1000;last=now;if(dt>0.045)dt=0.045;const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// split event
+splitT-=dt;if(splitT<=0){splitT=0.8+Math.random()*1.2;const e=mols.filter(m=>m.n>=4&&m.age>0.4);if(e.length&&mols.length<16)splitMol(e[(Math.random()*e.length)|0]);}
+// move + walls
+for(const m of mols){m.age+=dt;m.x+=m.vx*dt;m.y+=m.vy*dt;m.ang+=m.spin*dt;const R=layout(m.n).R;
+if(m.x<X0+R){m.x=X0+R;m.vx=Math.abs(m.vx);}if(m.x>X1-R){m.x=X1-R;m.vx=-Math.abs(m.vx);}
+if(m.y<Y0+R){m.y=Y0+R;m.vy=Math.abs(m.vy);}if(m.y>Y1-R){m.y=Y1-R;m.vy=-Math.abs(m.vy);}
+const sp=Math.hypot(m.vx,m.vy);if(sp>130){m.vx*=130/sp;m.vy*=130/sp;}if(sp<40){const f=40/(sp||1);m.vx*=f;m.vy*=f;}}
+// collisions: bounce + maybe merge
+for(let i=0;i<mols.length;i++)for(let j=i+1;j<mols.length;j++){const a=mols[i],b=mols[j];if(a.dead||b.dead)continue;
+const Ra=layout(a.n).R,Rb=layout(b.n).R;let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||0.01;
+if(d<Ra+Rb){const nx=dx/d,ny=dy/d;
+if(a.n+b.n<=MAXN&&a.age>0.5&&b.age>0.5&&Math.random()<0.5){
+const ma=a.n,mb=b.n,M=ma+mb;flashes.push({x:(a.x+b.x)/2,y:(a.y+b.y)/2,t:0});
+mols.push(mk(M,(a.x*ma+b.x*mb)/M,(a.y*ma+b.y*mb)/M,(a.vx*ma+b.vx*mb)/M,(a.vy*ma+b.vy*mb)/M));a.dead=b.dead=true;
+}else{const ov=Ra+Rb-d;a.x-=nx*ov/2;a.y-=ny*ov/2;b.x+=nx*ov/2;b.y+=ny*ov/2;
+const va=a.vx*nx+a.vy*ny,vb=b.vx*nx+b.vy*ny,ma=a.n,mb=b.n;
+if(vb-va<0){const na2=((ma-mb)*va+2*mb*vb)/(ma+mb),nb2=((mb-ma)*vb+2*ma*va)/(ma+mb);
+a.vx+=(na2-va)*nx;a.vy+=(na2-va)*ny;b.vx+=(nb2-vb)*nx;b.vy+=(nb2-vb)*ny;}}}}
+mols=mols.filter(m=>!m.dead);
+if(mols.length<5)mols.push(mk(1,X0+Math.random()*(X1-X0),Y0+Math.random()*(Y1-Y0),(Math.random()-0.5)*110,(Math.random()-0.5)*110));
+// draw molecules
+x.strokeStyle=AC;x.fillStyle=AC;
+for(const m of mols){const lo=layout(m.n),ca=Math.cos(m.ang),sa=Math.sin(m.ang);
+const P=lo.atoms.map(([ax,ay,ar])=>[m.x+ax*ca-ay*sa,m.y+ax*sa+ay*ca,ar]);
+for(const[i,j,o]of lo.bonds){const p=P[i],q=P[j],ddx=q[0]-p[0],ddy=q[1]-p[1],L=Math.hypot(ddx,ddy)||1,nx=-ddy/L,ny=ddx/L;
+x.globalAlpha=0.55;x.lineWidth=1.7;
+if(o===2){for(const s of[-2.1,2.1]){x.beginPath();x.moveTo(p[0]+nx*s,p[1]+ny*s);x.lineTo(q[0]+nx*s,q[1]+ny*s);x.stroke();}}
+else{x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke();}}
+for(const[ax,ay,ar]of P){x.globalAlpha=0.9;x.beginPath();x.arc(ax,ay,ar,0,7);x.fill();
+x.globalAlpha=0.28;x.lineWidth=1;x.beginPath();x.arc(ax,ay,ar+2.4,0,7);x.stroke();}}
+// flashes
+for(const f of flashes){f.t+=dt;const p=f.t/0.4;if(p<1){x.globalAlpha=(1-p)*0.6;x.lineWidth=1.6;x.beginPath();x.arc(f.x,f.y,6+p*22,0,7);x.stroke();}}
+flashes=flashes.filter(f=>f.t<0.4);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

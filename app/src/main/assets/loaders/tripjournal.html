@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trip Journal preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">TRIP JOURNAL</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const wp=[[112,268],[150,206],[214,236],[262,172],[318,214],[352,150]];
+// build smooth curved path (Catmull-Rom through waypoints)
+function cr(p0,p1,p2,p3,t){const t2=t*t,t3=t2*t;return[0.5*(2*p1[0]+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),0.5*(2*p1[1]+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)];}
+const path=[];const ext=[wp[0],...wp,wp[wp.length-1]];
+for(let i=1;i<ext.length-2;i++)for(let t=0;t<18;t++)path.push(cr(ext[i-1],ext[i],ext[i+1],ext[i+2],t/18));
+path.push(wp[wp.length-1]);
+const wpIdx=wp.map((_,i)=>Math.min(path.length-1,i*18));
+// organic wobble (perpendicular jitter) so the trail isn't a perfect curve
+for(let i=1;i<path.length-1;i++){const dx=path[i+1][0]-path[i-1][0],dy=path[i+1][1]-path[i-1][1],L=Math.hypot(dx,dy)||1;
+const j=Math.sin(i*0.55)*2.4+Math.sin(i*0.17+2)*3.2+Math.sin(i*1.31+0.5)*1.5;path[i]=[path[i][0]-dy/L*j,path[i][1]+dx/L*j];}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// map grid
+x.strokeStyle=AC;x.lineWidth=1;for(let gx=90;gx<=380;gx+=28){x.globalAlpha=0.06;x.beginPath();x.moveTo(gx,120);x.lineTo(gx,300);x.stroke();}
+for(let gy=120;gy<=300;gy+=28){x.globalAlpha=0.06;x.beginPath();x.moveTo(90,gy);x.lineTo(380,gy);x.stroke();}
+const cyc=(T/2.3)%1,p=Math.max(0,Math.min(1,(cyc)/0.82));const head=Math.floor(p*(path.length-1));
+// faint full route
+x.globalAlpha=0.12;x.lineWidth=2;x.beginPath();x.moveTo(path[0][0],path[0][1]);for(const q of path)x.lineTo(q[0],q[1]);x.stroke();
+// drawn portion
+x.globalAlpha=0.9;x.lineWidth=2.4;x.beginPath();x.moveTo(path[0][0],path[0][1]);for(let i=1;i<=head;i++)x.lineTo(path[i][0],path[i][1]);x.stroke();
+// waypoint pins (lit when passed)
+wp.forEach((_,i)=>{const w=path[wpIdx[i]];const lit=head>=wpIdx[i];x.globalAlpha=lit?0.95:0.3;x.strokeStyle=AC;x.fillStyle=AC;x.lineWidth=1.8;
+x.beginPath();x.arc(w[0],w[1]-8,6,Math.PI*0.75,Math.PI*0.25);x.lineTo(w[0],w[1]);x.closePath();x.stroke();
+x.beginPath();x.arc(w[0],w[1]-8,2.4,0,7);if(lit)x.fill();else x.stroke();});
+// moving marker (car dot)
+if(head<path.length){const m=path[Math.min(head,path.length-1)];x.globalAlpha=0.3;x.fillStyle=AC;x.beginPath();x.arc(m[0],m[1],7,0,7);x.fill();
+x.globalAlpha=1;x.beginPath();x.arc(m[0],m[1],3.4,0,7);x.fill();}
+// distance counter
+x.globalAlpha=0.8;x.fillStyle=AC;x.font='bold 15px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';
+x.fillText((p*128|0)+' mi',112,296+8);
+x.globalAlpha=0.5;x.font='10px ui-monospace,monospace';x.textAlign='right';x.fillText('TRIP #'+(1040+Math.floor(T/2.3)),356,296+8);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

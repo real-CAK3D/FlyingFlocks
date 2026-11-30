@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lab Bench preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">LAB BENCH</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,baseY=272,W=48,H=72;
+const ax=cx-48,bx=cx+48;
+const ss=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t);};
+function interior(bx,by){x.beginPath();x.moveTo(bx-W/2,by-H);x.lineTo(bx-W/2,by-9);x.quadraticCurveTo(bx-W/2,by,bx-W/2+9,by);x.lineTo(bx+W/2-9,by);x.quadraticCurveTo(bx+W/2,by,bx+W/2,by-9);x.lineTo(bx+W/2,by-H);}
+function beaker(cxp,oy,tilt,fill,T,seed){const by=baseY+oy;x.save();x.translate(cxp,by);x.rotate(tilt);x.translate(-cxp,-by);
+x.save();interior(cxp,by);x.closePath();x.clip();
+const lv=by-9-(H-18)*fill;x.globalAlpha=0.42;x.fillStyle=AC;x.fillRect(cxp-W/2-4,lv,W+8,by-lv+4);
+x.globalAlpha=0.85;x.lineWidth=2;x.strokeStyle=AC;x.beginPath();for(let i=0;i<=16;i++){const xx=cxp-W/2+W*i/16,yy=lv+Math.sin(i*0.9+T*4+seed)*2;if(i==0)x.moveTo(xx,yy);else x.lineTo(xx,yy);}x.stroke();
+x.globalAlpha=0.6;x.fillStyle=AC;for(let k=0;k<4;k++){const bbt=(T*38+k*27+seed*20)%(by-9-lv+1);const byb=by-9-bbt;const bxp=cxp-W/3+((k*53)%(W*0.66));if(byb>lv)x.beginPath(),x.arc(bxp,byb,1.1+k%2,0,7),x.fill();}
+x.restore();
+x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=2.2;interior(cxp,by);x.stroke();
+x.beginPath();x.moveTo(cxp-W/2-4,by-H);x.lineTo(cxp+W/2+4,by-H);x.stroke();
+x.globalAlpha=0.4;x.lineWidth=1;for(let i=1;i<5;i++){const ty=by-12-(H-20)*i/5;x.beginPath();x.moveTo(cxp-W/2,ty);x.lineTo(cxp-W/2+7,ty);x.stroke();}
+x.restore();}
+function lip(cxp,oy,tilt,side){const by=baseY+oy,dx=side*W/2,dy=-(H-4),c=Math.cos(tilt),s=Math.sin(tilt);return[cxp+dx*c-dy*s,by+dx*s+dy*c];}
+function pour(lx,ly,ry,T){x.fillStyle=AC;
+for(let k=0;k<7;k++){const f=((T*1.4)+k/7)%1,dyp=ly+(ry-ly)*f,al=Math.min(1,f*5)*Math.min(1,(1-f)*5);
+x.globalAlpha=0.85*al;const r=1.7-f*0.5;x.beginPath();x.ellipse(lx+(f<0.1?0:0),dyp,r*0.8,r*1.5,0,0,7);x.fill();}
+x.globalAlpha=0.7;x.beginPath();x.ellipse(lx,ly+3,1.5,3.5,0,0,7);x.fill();}
+let t0=performance.now();const FT=new URLSearchParams(location.search).get('t');
+function frame(now){const T=FT!==null?parseFloat(FT):(now-t0)/1000;x.clearRect(0,0,460,460);
+x.globalAlpha=0.3;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();x.moveTo(cx-120,baseY+6);x.lineTo(cx+120,baseY+6);x.stroke();
+const p=(T/4)%1;
+const pourAB=ss(0.12,0.24,p)-ss(0.33,0.45,p);
+const pourBA=ss(0.62,0.74,p)-ss(0.83,0.95,p);
+const tiltA=pourAB*0.72,tiltB=-pourBA*0.72;
+const oxA=34*pourAB,oyA=-54*pourAB,oxB=-34*pourBA,oyB=-54*pourBA;
+const fillA=0.7-0.34*(ss(0.12,0.45,p)-ss(0.62,0.95,p));
+const fillB=0.34+0.34*(ss(0.12,0.45,p)-ss(0.62,0.95,p));
+const surfB=baseY-9-(H-18)*fillB,surfA=baseY-9-(H-18)*fillA;
+if(pourAB>0.5){beaker(bx,0,0,fillB,T,1.7);const[lx,ly]=lip(ax+oxA,oyA,tiltA,1);pour(lx,ly,surfB,T);beaker(ax+oxA,oyA,tiltA,fillA,T,0.3);}
+else if(pourBA>0.5){beaker(ax,0,0,fillA,T,0.3);const[lx,ly]=lip(bx+oxB,oyB,tiltB,-1);pour(lx,ly,surfA,T);beaker(bx+oxB,oyB,tiltB,fillB,T,1.7);}
+else{beaker(ax,0,0,fillA,T,0.3);beaker(bx,0,0,fillB,T,1.7);}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

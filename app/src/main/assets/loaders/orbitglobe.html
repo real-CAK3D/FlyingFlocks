@@ -1,0 +1,60 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit Globe preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">ORBIT GLOBE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; MAPPING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const FT=new URLSearchParams(location.search).get('t');
+const cx=230,cy=180,R=62;
+// 3D rotation about Y then tilt about X
+function rot(p,ay,ax){let[X,Y,Z]=p;let x1=X*Math.cos(ay)+Z*Math.sin(ay),z1=-X*Math.sin(ay)+Z*Math.cos(ay);let y2=Y*Math.cos(ax)-z1*Math.sin(ax),z2=Y*Math.sin(ax)+z1*Math.cos(ax);return [x1,y2,z2];}
+// globe surface dots (fibonacci)
+const gn=[];for(let i=0;i<150;i++){const yy=1-2*(i+0.5)/150,rr=Math.sqrt(Math.max(0,1-yy*yy)),th=i*2.399;gn.push([rr*Math.cos(th),yy,rr*Math.sin(th)]);}
+// orbital great circles: each defined by inclination (rotation axis) + its own radius
+const orbs=[
+ {inc:0.0,rad:1.28,sp:1.0,ph:0},
+ {inc:1.1,rad:1.5,sp:0.72,ph:1.5},
+ {inc:-0.8,rad:1.38,sp:0.9,ph:3.0},
+ {inc:2.1,rad:1.62,sp:0.58,ph:4.2}
+];
+// rotate a point on an orbit (circle in XZ plane) by inclination about X axis
+function orbPt(o,ang){let p=[Math.cos(ang)*o.rad,0,Math.sin(ang)*o.rad];// tilt about X by inc
+ let y=p[1]*Math.cos(o.inc)-p[2]*Math.sin(o.inc),z=p[1]*Math.sin(o.inc)+p[2]*Math.cos(o.inc);return [p[0],y,z];}
+let t0=performance.now();
+function frame(now){let T=(now-t0)/1000;if(FT!==null)T=parseFloat(FT);x.clearRect(0,0,460,460);
+const ay=T*0.35,ax=0.42;
+// --- globe dots with front/back ---
+for(const n of gn){const p=rot(n,ay,ax);const f=(p[2]+1)/2;x.globalAlpha=0.12+0.55*f;x.fillStyle=AC;x.beginPath();x.arc(cx+p[0]*R,cy-p[1]*R,0.6+1.2*f,0,7);x.fill();}
+x.globalAlpha=0.35;x.strokeStyle=AC;x.lineWidth=1.3;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+// --- orbit rings: draw back half (behind globe) dim, front half bright ---
+function drawRing(o,bright){x.strokeStyle=AC;x.lineWidth=bright?1.6:1.2;x.beginPath();let started=false;
+ for(let a=0;a<=6.2832;a+=0.09){const q=rot(orbPt(o,a),ay,ax);const front=q[2]>=0;const onGlobe=(q[0]*q[0]+q[1]*q[1])<1&&q[2]<0; // behind sphere
+  const vis=bright?front:!front;if(vis&&!onGlobe){const px=cx+q[0]*R,py=cy-q[1]*R;if(!started){x.moveTo(px,py);started=true;}else x.lineTo(px,py);}else{started=false;}}
+ x.globalAlpha=bright?0.5:0.14;x.stroke();}
+orbs.forEach(o=>drawRing(o,false));
+orbs.forEach(o=>drawRing(o,true));
+// --- satellites ---
+let active=0;
+orbs.forEach(o=>{const ang=T*o.sp+o.ph;const q=rot(orbPt(o,ang),ay,ax);const front=q[2]>=0;const behindGlobe=(q[0]*q[0]+q[1]*q[1])<1&&q[2]<0;
+ const px=cx+q[0]*R,py=cy-q[1]*R;const base=behindGlobe?0:(front?0.95:0.4);if(base<=0)return;if(front)active++;
+ // trail
+ for(let k=1;k<=7;k++){const tq=rot(orbPt(o,ang-k*0.08),ay,ax);const tb=tq[2]>=0;const tbg=(tq[0]*tq[0]+tq[1]*tq[1])<1&&tq[2]<0;if(tbg)continue;x.globalAlpha=base*(1-k/7)*0.5;x.fillStyle=AC;x.beginPath();x.arc(cx+tq[0]*R,cy-tq[1]*R,1.5,0,7);x.fill();}
+ x.globalAlpha=base;x.fillStyle=AC;x.beginPath();x.arc(px,py,3,0,7);x.fill();
+ x.globalAlpha=base*0.8;x.strokeStyle=AC;x.lineWidth=1.2;x.beginPath();x.moveTo(px-5,py);x.lineTo(px+5,py);x.stroke();
+ // ground track dot (projection straight down to surface)
+ const gq=rot(orbPt({rad:1,inc:o.inc},ang),ay,ax);if(gq[2]>=-0.05){x.globalAlpha=0.5;x.beginPath();x.arc(cx+gq[0]*R,cy-gq[1]*R,2,0,7);x.fill();
+  x.globalAlpha=0.2;x.lineWidth=1;x.beginPath();x.moveTo(px,py);x.lineTo(cx+gq[0]*R,cy-gq[1]*R);x.stroke();}});
+// readout
+const nObj=24+Math.floor(T*9)+Math.floor(4*Math.sin(T*4.1)+2*Math.sin(T*1.7));
+x.globalAlpha=0.8;x.fillStyle=AC;x.font='bold 12px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';x.fillText('MAPPED '+nObj+' IN ORBIT',cx,cy+R+50);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

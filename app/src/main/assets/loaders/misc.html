@@ -1,0 +1,58 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Misc preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">DEVICE LAB</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; LIVE METERS</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const FT=new URLSearchParams(location.search).get('t');
+// scrolling packet waveform history
+const hist=new Array(90).fill(0.5);
+function panel(px,py,pw,ph,label){x.globalAlpha=0.22;x.strokeStyle=AC;x.lineWidth=1.2;x.strokeRect(px,py,pw,ph);
+x.globalAlpha=0.5;x.fillStyle=AC;x.font='8px ui-monospace,monospace';x.textAlign='left';x.textBaseline='alphabetic';x.fillText(label,px+5,py+11);}
+function gauge(gx,gy,gr,val,label){const a0=Math.PI*0.75,a1=Math.PI*2.25;
+x.globalAlpha=0.18;x.strokeStyle=AC;x.lineWidth=5;x.beginPath();x.arc(gx,gy,gr,a0,a1);x.stroke();
+x.globalAlpha=0.9;x.lineWidth=5;x.lineCap='round';x.beginPath();x.arc(gx,gy,gr,a0,a0+(a1-a0)*val);x.stroke();x.lineCap='butt';
+const na=a0+(a1-a0)*val;x.globalAlpha=0.95;x.strokeStyle=AC;x.lineWidth=2;x.beginPath();x.moveTo(gx,gy);x.lineTo(gx+Math.cos(na)*(gr-4),gy+Math.sin(na)*(gr-4));x.stroke();
+x.globalAlpha=0.9;x.fillStyle=AC;x.beginPath();x.arc(gx,gy,3,0,7);x.fill();
+x.globalAlpha=0.55;x.font='8px ui-monospace,monospace';x.textAlign='center';x.textBaseline='alphabetic';x.fillText(label,gx,gy+gr+11);}
+let t0=performance.now();
+function frame(now){let T=(now-t0)/1000;if(FT!==null)T=parseFloat(FT);x.clearRect(0,0,460,460);
+// ---- top: scrolling packet scope ----
+const sx=40,sy=40,sw=380,sh=120;panel(sx,sy,sw,sh,'PKT/s');
+const v=0.5+0.42*Math.sin(T*3.1)*Math.sin(T*1.3)+0.08*Math.sin(T*19);
+if(FT===null){hist.push(Math.max(0.03,Math.min(0.97,v)));hist.shift();}else{for(let i=0;i<90;i++)hist[i]=Math.max(0.03,Math.min(0.97,0.5+0.42*Math.sin((T-(90-i)*0.033)*3.1)*Math.sin((T-(90-i)*0.033)*1.3)));}
+// grid
+x.globalAlpha=0.06;x.strokeStyle=AC;x.lineWidth=1;for(let i=1;i<4;i++){x.beginPath();x.moveTo(sx,sy+sh*i/4);x.lineTo(sx+sw,sy+sh*i/4);x.stroke();}
+// trace + fill
+const fill=new Path2D();x.beginPath();x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=2;
+for(let i=0;i<hist.length;i++){const gx=sx+ (i/(hist.length-1))*sw,gy=sy+sh-hist[i]*(sh-10)-5;if(i===0){x.moveTo(gx,gy);fill.moveTo(gx,sy+sh);fill.lineTo(gx,gy);}else{x.lineTo(gx,gy);fill.lineTo(gx,gy);}}
+x.stroke();fill.lineTo(sx+sw,sy+sh);fill.closePath();x.globalAlpha=0.09;x.fillStyle=AC;x.fill(fill);
+// leading dot
+const lgy=sy+sh-hist[hist.length-1]*(sh-10)-5;x.globalAlpha=0.9;x.fillStyle=AC;x.beginPath();x.arc(sx+sw,lgy,3,0,7);x.fill();
+x.globalAlpha=(0.3+0.4*Math.sin(T*8));x.beginPath();x.arc(sx+sw,lgy,6,0,7);x.strokeStyle=AC;x.lineWidth=1.3;x.stroke();
+// live reading
+x.globalAlpha=0.85;x.fillStyle=AC;x.font='bold 14px ui-monospace,monospace';x.textAlign='right';x.textBaseline='alphabetic';x.fillText((hist[hist.length-1]*420|0)+' pps',sx+sw-6,sy+22);
+// ---- bottom: three gauges ----
+gauge(100,250,40,0.3+0.3*(1+Math.sin(T*1.7)),'PROBES');
+gauge(230,250,40,0.4+0.35*(1+Math.sin(T*1.1+2))/2,'STA');
+gauge(360,250,40,0.2+0.25*(1+Math.sin(T*2.3+1)),'RSSI');
+// ---- mode chips scrolling ----
+const modes=['PKT','PROBE','STA','WARDRIVE','DEAUTH','BEACON'];const cy2=340;
+const act=Math.floor(T*1.2)%modes.length;
+let cxp=52;x.textAlign='left';x.font='9px ui-monospace,monospace';x.textBaseline='middle';
+for(let i=0;i<modes.length;i++){const w=modes[i].length*6.6+14,on=i===act;
+x.globalAlpha=on?0.16:0.06;x.fillStyle=AC;x.beginPath();x.roundRect(cxp,cy2-9,w,18,5);x.fill();
+x.globalAlpha=on?0.95:0.4;x.fillStyle=AC;x.fillText(modes[i],cxp+7,cy2+1);
+if(on){x.globalAlpha=0.5+0.5*Math.sin(T*9);x.beginPath();x.arc(cxp+w-6,cy2,2,0,7);x.fill();}
+cxp+=w+8;if(cxp>400){cxp=52;cy2;}}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

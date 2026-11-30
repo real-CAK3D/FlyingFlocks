@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holo-Timeline preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">HOLO-TIMELINE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,baseY=320,CONE=170,TOPW=112,BASEW=14;
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000;const flick=0.9+0.1*Math.sin(dt*30);x.clearRect(0,0,460,460);
+const topY=baseY-CONE;
+// cone fill + edges
+x.globalAlpha=0.06*flick;x.fillStyle=AC;x.beginPath();x.moveTo(cx-BASEW,baseY);x.lineTo(cx-TOPW,topY);x.lineTo(cx+TOPW,topY);x.lineTo(cx+BASEW,baseY);x.closePath();x.fill();
+x.strokeStyle=AC;x.globalAlpha=0.22;x.lineWidth=1.5;x.beginPath();x.moveTo(cx-BASEW,baseY);x.lineTo(cx-TOPW,topY);x.moveTo(cx+BASEW,baseY);x.lineTo(cx+TOPW,topY);x.stroke();
+// holo scanlines clipped to cone
+x.save();x.beginPath();x.moveTo(cx-BASEW,baseY);x.lineTo(cx-TOPW,topY);x.lineTo(cx+TOPW,topY);x.lineTo(cx+BASEW,baseY);x.closePath();x.clip();
+for(let y=topY;y<baseY;y+=5){x.globalAlpha=0.05;x.beginPath();x.moveTo(cx-TOPW,y);x.lineTo(cx+TOPW,y);x.stroke();}x.restore();
+// rising rotating time-rings
+const N=5;for(let i=0;i<N;i++){const p=((dt*0.22)+i/N)%1;const ry=baseY-p*CONE;
+const rx=BASEW+p*(TOPW-BASEW);const ey=rx*0.26;const al=Math.sin(p*Math.PI)*flick;
+x.globalAlpha=0.15+0.5*al;x.lineWidth=1.5;x.beginPath();x.ellipse(cx,ry,rx,ey,0,0,7);x.stroke();
+// event marker orbiting on the ring
+const a=dt*1.6+i*2.1;const mx=cx+Math.cos(a)*rx,my=ry+Math.sin(a)*ey;
+x.globalAlpha=0.3+0.7*al;x.fillStyle=AC;x.beginPath();x.arc(mx,my,2.6,0,7);x.fill();}
+// emitter base
+x.globalAlpha=0.5;x.fillStyle=AC;x.beginPath();x.ellipse(cx,baseY,18,5.5,0,0,7);x.fill();
+x.globalAlpha=0.25;x.beginPath();x.ellipse(cx,baseY,26,8,0,0,7);x.stroke();
+x.globalAlpha=flick;x.beginPath();x.arc(cx,baseY-1,4,0,7);x.fill();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

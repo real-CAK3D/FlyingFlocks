@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlockedUp splash preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">FLOCKEDUP</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const W=460,cx=230,cy=230,R=94,OR=140,AC='#19f06a';
+const N=30,g=Math.PI*(3-Math.sqrt(5)),nodes=[];
+for(let i=0;i<N;i++){const y=1-2*(i+0.5)/N,rr=Math.sqrt(Math.max(0,1-y*y)),th=i*g;nodes.push([rr*Math.cos(th),y,rr*Math.sin(th)]);}
+function mk(d){const im=new Image();im.src='data:image/png;base64,'+d;return im;}
+const spread=mk('iVBORw0KGgoAAAANSUhEUgAAAJoAAAAxCAYAAAAiJLA6AAACsElEQVR4nO2ca3LrIAyFUSeb6Ba7+u5Adzpz3SGUhwwCS3C+P0nsBIJyfBBybPr8/goAKMD/Hym386XRAzgajp5nRfYDhAZmCezN4SA0cHc6rAks3ve2H0IDObjx+hJRbvu17w0IDVyURFOiJrI/+yC0c+FF7VZztOpSFbiDF/cnnjov+4Pg/MAP9Ssyo5eggVhwtYYhyjOEdfd7/E6dLRHFgguV96cuWGoP+BaWlLff/lVxrvQDuVpKa/C7ia5YJ1rUn0VuT52lopzWYEfbeVKoXNk+43txsM+tcdcWA9YGLS4OOobDpu6e5mgemT2dSdKDkT45+Kc5/jRH2wHNvFAakx6xcfBN99RJGwal1+16xisVGwefDB20O0yd2sJj5fY5+Gc4HYmnzosdAiNl9lh3iSWPCi+36tQ+yr2wi/uM0MrXu52tdgrqtKCfNt5anqleMvoobEfQgSqSgm0KRLg3vNLRakyxVmCK0nnvbnr+YQtHA9OFBpHtDVkR2sk1t92hmY335GgxyNfAEqH9AFeb7y40oY+liztcbuer5MAKbZFXR7uOCJQ8xmKYMiue7FVoMRDb33iQME60KL5uHS0FYrMXJ3p61pkhNBMDM4C2+3BwzCyhxZwstl5YMZ4m4r9q1XlCobe0KuTwDCYEttLRTsHSxdIUjPFxSCIseY9WTpUrtlKl/Tv9Su5vYk5kTzvajIBI/4YuERZNWvhQ5fv15F/p/U9M8vSZAa1rSnM3m4nbjvOnuwLTXPnR4OdXt7tdjkaD7lC7Sie9SU0pYW/dLUny+i4k2B7HxIV7WRZa60cs5T3pc0kfrR9La0q1eAL9MSwJLUdJUNolg3R6lNxcbktB7Jqj9TDbUcAEPArtxLqYe6xPnWAT4GhnnSZ7DDhambQsAgaA0NrA2cI4/wAmI3VYpdtscgAAAABJRU5ErkJggg=='),fa=mk('iVBORw0KGgoAAAANSUhEUgAAAC0AAAApCAYAAAChi6CMAAAA+0lEQVR4nNWYAQrDIAxF8z9eYlfc6XeDjME2SnFqZzTJh9KiEl8/QY24Pe4qIpBE4vv9ApfOdyhoZIE9O90C18MTNj1a0kjQV6TR0iMFOCcgNJvTruCUhKJBDPWExkScres4jeNtAackFBfE1N3QyADOhbGXgVMSipU2RHebsl7m4L+gQ9eMbPSFTZPS6YfhhDo4DhY5vTtVtPeDPac9BKvVY5fbsF7ysBgeowP/SY/aHYmFtDJHqm1cW6aU4EWs1pwvUS5grsCXBMBHadR1uqWv05Zb9Qrh3GDlNDJdi7kcY5nlDG1ZjSNbjQhxEp0ORzKjkcrlo+qW6qEnD0gt08sZ5s0AAAAASUVORK5CYII='),fb=mk('iVBORw0KGgoAAAANSUhEUgAAAFcAAABQCAYAAABszenUAAACMUlEQVR4nO2dXW7DMAyDpSKX2BV3+t1Ae2mLIHO6ODZtSSZfgnZFnHxhafkHnX79fEtB9jxq6Y/UNT0ufo7qBNcuvkc1Otd2YAm4UowFoAjXEVxGQyXcfa5SDmKBD6QS7h330vEfxA4NKMIFw9XKrzmjYKBzCftEjAWgCDcAXNa9BdG5geCycyvA5XJOkFige59i5gaEa6DzhhLSuSaLCx0LJguLmTsILqocM1lUdG4CuCYL6ggXOVIzWUxXnMuhcUe4CnScyUKa0aGZLKJPcBkHILhosCYLaGada5JcHERMhMt4CO5ck6TyMogwWdi5LMvAscD8DZi5aVULl/EAdi4KsEpMHffJvV8/HIGwIFXDEeSLxx/ILZm74pqb7Y4lyHtpa4e2CmCruCZ9cWG1AHzQm7TrlTeZZD1O0su5qA5uhu62+46Dns5F36gOaqdFxWvsmbmR61SIendoUeLBOtbVp/fsPRa8PqRLJkLA9VQ92MzGMznXBrWjs+EqYKeORgCawbkmAbQFummTcVJPcEM4abT4ewvAWr0VbjbHas+TbYtA1U+T2qhGt4XADp//uAMXufM88swabLLcA2SVxHVu7U9opRdqDU0nOMnd0jx6gVJXhjxqbkGfx5E3vW8rbIcWYa7XCtcB14x9C+qgZx8SHTM3hWh2yB523OgAyP+1AQHsabJcwau9Z4CP/wdDM8JtHYzchaKZY6Hmxod/tbM596x8OwM7u1MMDVcqHexGv7x5bCE/2FeUAAAAAElFTkSuQmCC');
+function crowSprite(im,px,py,s,a,dir,flip){if(!im.complete||!im.width)return;x.save();x.translate(px,py);x.rotate(dir);if(flip)x.scale(-1,1);x.globalAlpha=a;
+const w=im.width*s,h=im.height*s;x.drawImage(im,-w/2,-h/2,w,h);x.restore();}
+let t0=performance.now(),dust=[];
+for(let i=0;i<22;i++)dust.push({a:Math.random()*6.28,r:Math.random()*30,v:0.3+Math.random()*0.5,y:Math.random()});
+function ring(sp,tilt,crows,phase,flapOff){const ct=Math.cos(tilt),st=Math.sin(tilt),pts=[];
+for(let k=0;k<crows;k++){const a=sp+phase+k*6.2832/crows;
+const vx=Math.cos(a)*OR,vy=Math.sin(a)*OR*st,vz=Math.sin(a)*ct;
+const da=a+0.02,tx=Math.cos(da)*OR,ty=Math.sin(da)*OR*st;
+let dir=Math.atan2(ty-vy,tx-vx);pts.push([cx+vx,cy+vy,vz,dir,k]);}
+pts.sort((p,q)=>p[2]-q[2]);
+for(const[Px,Py,z,dir,k]of pts){const f=(z+1)/2,s=(0.42+0.5*f)*0.5,al=0.45+0.55*f;
+const up=Math.sin(sp*5+flapOff+k)>0;const im=up?fb:fa;
+const flip=Math.cos(dir)<0;const d2=flip?dir+Math.PI:dir;
+crowSprite(im,Px,Py,s,al,d2,flip);}}
+function frame(now){const dt=(now-t0)/1000,sp=dt*0.9;x.clearRect(0,0,W,W);
+const ca=Math.cos(sp),sa=Math.sin(sp),pr=[];
+for(const[nx,ny,nz]of nodes){const X=nx*ca+nz*sa,Z=-nx*sa+nz*ca;pr.push([cx+X*R,cy-ny*R,Z]);}
+x.strokeStyle=AC;x.globalAlpha=0.1;x.lineWidth=1;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const dd=nodes[i][0]*nodes[j][0]+nodes[i][1]*nodes[j][1]+nodes[i][2]*nodes[j][2];
+if(dd>0.68){const f=((pr[i][2]+pr[j][2])/2+1)/2;if(f<0.3)continue;x.globalAlpha=0.04+0.14*f;x.beginPath();x.moveTo(pr[i][0],pr[i][1]);x.lineTo(pr[j][0],pr[j][1]);x.stroke();}}
+for(let i=0;i<N;i++){const f=(pr[i][2]+1)/2;x.globalAlpha=0.15+0.5*f;x.fillStyle=AC;x.beginPath();x.arc(pr[i][0],pr[i][1],1+1.6*f,0,7);x.fill();}
+ring(sp,0.95,4,0,0);ring(-sp*1.1,-0.95,3,0.6,2.2);
+x.fillStyle=AC;
+for(const p of dust){const yy=(p.y+dt*p.v)%1;x.globalAlpha=(1-yy)*0.45;x.beginPath();x.arc(cx+Math.cos(p.a)*p.r*(0.4+yy),cy+16-yy*46,0.8+yy,0,7);x.fill();}
+const bob=Math.sin(dt*2)*3,fl=1+0.06*Math.sin(dt*4);
+if(spread.complete&&spread.width){const sw=120,sh=spread.height/spread.width*120*fl;x.globalAlpha=1;x.drawImage(spread,cx-sw/2,cy-6+bob-sh/2,sw,sh);}
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

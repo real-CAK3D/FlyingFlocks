@@ -356,7 +356,7 @@ fun SensorsHubScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (String) -> 
             Box(
                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f)),
             ) {
-                SectionLoader(title = p.label, accent = p.accent, icon = p.icon, seed = p.seed, theme = p.theme)
+                SectionLoader(title = p.label, accent = p.accent, icon = p.icon, seed = p.seed, theme = p.theme, route = p.route)
             }
         }
       }

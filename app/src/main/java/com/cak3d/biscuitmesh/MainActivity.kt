@@ -68,6 +68,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.cak3d.biscuitmesh.ui.BluetoothScreen
+import com.cak3d.biscuitmesh.ui.WebLoaderGate
 import com.cak3d.biscuitmesh.ui.DebugScreen
 import com.cak3d.biscuitmesh.ui.FeedsScreen
 import com.cak3d.biscuitmesh.ui.OrbitGlobeScreen
@@ -403,28 +404,34 @@ private fun MainShell(vm: MainViewModel) {
                     MeshNodeDetailScreen(vm = vm, num = num, onBack = { nav.popBackStack() })
                 }
                 composable("fleethealth") { FleetHealthScreen(vm = vm, onBack = { nav.popBackStack() }) }
-                composable("wardrive") { WardriveScreen(vm, onOpenEyesight = { nav.navigate("terrain3d") }) }
+                composable("wardrive") { WebLoaderGate("wardrive.html") { WardriveScreen(vm, onOpenEyesight = { nav.navigate("terrain3d") }) } }
                 composable("wifi") {
-                    WifiScreen(vm, onOpenTool = { nav.navigate("runtool/$it") },
-                        onLocate = { nav.navigate("navlocate/${java.net.URLEncoder.encode(it, "UTF-8")}") })
+                    WebLoaderGate("wifi.html") {
+                        WifiScreen(vm, onOpenTool = { nav.navigate("runtool/$it") },
+                            onLocate = { nav.navigate("navlocate/${java.net.URLEncoder.encode(it, "UTF-8")}") })
+                    }
                 }
                 composable("bluetooth") {
-                    BluetoothScreen(vm, onOpenTool = { nav.navigate("runtool/$it") },
-                        onLocate = { nav.navigate("navlocate/${java.net.URLEncoder.encode(it, "UTF-8")}") })
+                    WebLoaderGate("bluetooth.html") {
+                        BluetoothScreen(vm, onOpenTool = { nav.navigate("runtool/$it") },
+                            onLocate = { nav.navigate("navlocate/${java.net.URLEncoder.encode(it, "UTF-8")}") })
+                    }
                 }
                 composable("navlocate/{id}") { entry ->
                     val id = java.net.URLDecoder.decode(entry.arguments?.getString("id") ?: "", "UTF-8")
                     NavigateScreen(vm = vm, onBack = { nav.popBackStack() }, startMode = NavMode.LOCATOR, startTargetId = id)
                 }
                 composable("subghz") {
-                    SubGhzScreen(vm, onOpenMap = {
-                        nav.navigate("wardrive") {
-                            popUpTo("fleet") { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }, onOpenSaved = { nav.navigate("saveddevices") },
-                       onOpenAudio = { nav.navigate("audio") })
+                    WebLoaderGate("subghz.html") {
+                        SubGhzScreen(vm, onOpenMap = {
+                            nav.navigate("wardrive") {
+                                popUpTo("fleet") { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }, onOpenSaved = { nav.navigate("saveddevices") },
+                           onOpenAudio = { nav.navigate("audio") })
+                    }
                 }
                 composable("saveddevices") {
                     SavedDevicesScreen(vm, onBack = { nav.popBackStack() })
@@ -432,7 +439,7 @@ private fun MainShell(vm: MainViewModel) {
                 composable("audio") {
                     AudioScreen(vm, onBack = { nav.popBackStack() })
                 }
-                composable("misc") { MiscScreen(vm, onOpenTool = { nav.navigate("runtool/$it") }) }
+                composable("misc") { WebLoaderGate("misc.html") { MiscScreen(vm, onOpenTool = { nav.navigate("runtool/$it") }) } }
                 composable("rarebirds") {
                     RareBirdsScreen(
                         vm = vm,

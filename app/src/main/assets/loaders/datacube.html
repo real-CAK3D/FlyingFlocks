@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Cube preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">DATA CUBE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=206,SC=86,FOC=4.2;
+const V=[];for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1])V.push([sx,sy,sz]);
+const E=[[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]];
+const nodes=[];let s=7;const rnd=()=>{s=(s*1664525+1013904223)&0xffffffff;return (s>>>8)/16777216*1.5-0.75;};
+for(let i=0;i<9;i++)nodes.push([rnd(),rnd(),rnd(),Math.random()*7]);
+function proj(p,ax,ay){let[X,Y,Z]=p;let x1=X*Math.cos(ay)-Z*Math.sin(ay),z1=X*Math.sin(ay)+Z*Math.cos(ay);
+let y1=Y*Math.cos(ax)-z1*Math.sin(ax),z2=Y*Math.sin(ax)+z1*Math.cos(ax);
+const pp=FOC/(FOC+z2);return[cx+x1*pp*SC,cy+y1*pp*SC,z2];}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+const ax=T*0.45,ay=T*0.6;const pv=V.map(p=>proj(p,ax,ay));
+// edges
+x.strokeStyle=AC;for(const[a,b]of E){const za=pv[a][2],zb=pv[b][2];const f=((za+zb)/2+1.6)/3.2;
+x.globalAlpha=0.2+0.6*f;x.lineWidth=1+f;x.beginPath();x.moveTo(pv[a][0],pv[a][1]);x.lineTo(pv[b][0],pv[b][1]);x.stroke();}
+// vertices
+x.fillStyle=AC;for(const p of pv){const f=(p[2]+1.6)/3.2;x.globalAlpha=0.3+0.6*f;x.beginPath();x.arc(p[0],p[1],1.5+2*f,0,7);x.fill();}
+// inner data nodes
+const pn=nodes.map(n=>[...proj(n,ax,ay),n[3]]);
+for(const n of pn){const f=(n[2]+1.2)/2.4,tw=0.4+0.4*Math.sin(T*3+n[3]);x.globalAlpha=(0.3+0.6*f)*tw+0.2;x.beginPath();x.arc(n[0],n[1],1.4+1.8*f,0,7);x.fill();}
+// a couple links between nearest nodes
+x.lineWidth=1;for(let i=0;i<pn.length;i++)for(let j=i+1;j<pn.length;j++){const d=Math.hypot(pn[i][0]-pn[j][0],pn[i][1]-pn[j][1]);if(d<48){x.globalAlpha=0.12;x.beginPath();x.moveTo(pn[i][0],pn[i][1]);x.lineTo(pn[j][0],pn[j][1]);x.stroke();}}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

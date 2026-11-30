@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wardrive preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">WARDRIVE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; SCANNING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,HZ=150,BOT=300,HB=118,HT=6;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const yOf=d=>HZ+(BOT-HZ)*(1-d);          // d:0 near .. 1 far
+const halfOf=d=>lerp(HB,HT,d);
+const stars=[];for(let i=0;i<30;i++)stars.push([80+Math.random()*300,40+Math.random()*(HZ-46),0.5+Math.random()*1.3]);
+const caps=[];let s=5;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return (s>>>8)/16777216;};
+for(let i=0;i<7;i++)caps.push({off:rnd(),side:rnd()<0.5?-1:1,sig:1+((rnd()*3)|0)});
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// sky stars
+x.fillStyle=AC;for(const st of stars){x.globalAlpha=0.12+0.1*Math.sin(T*2+st[0]);x.beginPath();x.arc(st[0],st[1],st[2],0,7);x.fill();}
+// horizon
+x.globalAlpha=0.3;x.strokeStyle=AC;x.lineWidth=1.4;x.beginPath();x.moveTo(90,HZ);x.lineTo(370,HZ);x.stroke();
+// road fill
+x.globalAlpha=0.07;x.fillStyle=AC;x.beginPath();x.moveTo(cx-HB,BOT);x.lineTo(cx-HT,HZ);x.lineTo(cx+HT,HZ);x.lineTo(cx+HB,BOT);x.closePath();x.fill();
+// road edges
+x.globalAlpha=0.8;x.lineWidth=2.4;x.beginPath();x.moveTo(cx-HB,BOT);x.lineTo(cx-HT,HZ);x.moveTo(cx+HB,BOT);x.lineTo(cx+HT,HZ);x.stroke();
+// lane dashes streaming toward viewer
+for(let k=0;k<7;k++){const d=1-(((T*0.55)+k/7)%1);const y=yOf(d),h=halfOf(d),w=Math.max(1.4,h*0.12),len=Math.max(3,(BOT-HZ)*0.05*(1.2-d));
+x.globalAlpha=0.25+0.5*(1-d);x.fillStyle=AC;x.fillRect(cx-w/2,y-len/2,w,len);}
+// roadside signal captures rushing past
+let got=Math.floor(T*0.55*7);caps.forEach(c=>{const d=1-(((T*0.55)+c.off)%1);if(d>0.98)return;const y=yOf(d),h=halfOf(d);
+const px=cx+c.side*(h+8+ (1-d)*70),sz=1.5+(1-d)*9;
+x.globalAlpha=0.3+0.6*(1-d);x.fillStyle=AC;x.beginPath();x.arc(px,y,sz*0.5,0,7);x.fill();
+// wifi fan + ping
+x.globalAlpha=(0.3+0.6*(1-d))*0.8;x.strokeStyle=AC;x.lineWidth=1.3;for(let r=1;r<=3;r++){x.beginPath();x.arc(px,y+sz*0.5,sz*0.55*r,-2.3,-0.84);x.stroke();}
+const adv=((T*2)+c.off)%1;x.globalAlpha=(1-adv)*0.4*(1-d);x.beginPath();x.arc(px,y,sz+adv*sz*2,0,7);x.stroke();});
+// HUD
+x.globalAlpha=0.85;x.fillStyle=AC;x.font='bold 13px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';x.fillText('CAPTURED '+got,96,BOT+20);
+x.globalAlpha=0.6;x.textAlign='right';x.font='11px ui-monospace,monospace';x.fillText((38+Math.round(6*Math.sin(T)))+' MPH',364,BOT+20);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

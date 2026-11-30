@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tire Pressure preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">TIRE PRESSURE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=214,cy=196,Rrim=38,Ro=58;
+const ss=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t);};
+let t0=performance.now();const FT=new URLSearchParams(location.search).get('t');
+function frame(now){const T=FT!==null?parseFloat(FT):(now-t0)/1000;x.clearRect(0,0,460,460);
+const cyc=(T/3.4)%1;const f=ss(0.08,0.82,cyc);const filling=cyc<0.86;
+const flat=(1-f)*16,contactY=cy+Ro,tcy=cy+flat;
+// build flat-bottomed tire outline (ground fixed, tire rises as it fills)
+const outer=[],clamped=[];for(let k=0;k<=80;k++){const a=k/80*6.2832;let px=cx+Math.cos(a)*Ro,py=tcy+Math.sin(a)*Ro;const cl=py>contactY;if(cl)py=contactY;outer.push([px,py]);clamped.push(cl);}
+// hose from pump to valve
+const noz=[cx+76,cy+120];
+x.globalAlpha=0.5;x.strokeStyle=AC;x.lineWidth=3;x.beginPath();x.moveTo(cx,tcy+Rrim+3);x.bezierCurveTo(cx+6,contactY+36,cx+76,cy+74,noz[0],noz[1]);x.stroke();
+x.globalAlpha=0.8;x.lineWidth=2;x.beginPath();x.roundRect(noz[0]-6,noz[1]-2,26,12,3);x.stroke();
+// tire fill ring
+x.beginPath();x.moveTo(outer[0][0],outer[0][1]);for(const p of outer)x.lineTo(p[0],p[1]);x.closePath();
+x.moveTo(cx+Rrim+3,tcy);x.arc(cx,tcy,Rrim+3,0,7);
+x.globalAlpha=0.16;x.fillStyle=AC;x.fill('evenodd');
+x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=2.4;x.beginPath();x.moveTo(outer[0][0],outer[0][1]);for(const p of outer)x.lineTo(p[0],p[1]);x.closePath();x.stroke();
+// tread blocks (skip flat contact)
+x.globalAlpha=0.5;x.lineWidth=2;for(let k=0;k<80;k+=2){if(clamped[k])continue;const a=k/80*6.2832;x.beginPath();x.moveTo(cx+Math.cos(a)*Ro,tcy+Math.sin(a)*Ro);x.lineTo(cx+Math.cos(a)*(Ro-7),tcy+Math.sin(a)*(Ro-7));x.stroke();}
+// rim + hub + bolts
+x.globalAlpha=0.9;x.lineWidth=2.2;x.beginPath();x.arc(cx,tcy,Rrim,0,7);x.stroke();
+x.globalAlpha=0.3;x.beginPath();x.arc(cx,tcy,12,0,7);x.stroke();
+x.globalAlpha=0.7;x.fillStyle=AC;for(let k=0;k<5;k++){const a=-1.5708+k*6.2832/5;x.beginPath();x.arc(cx+Math.cos(a)*22,tcy+Math.sin(a)*22,3,0,7);x.fill();}
+x.beginPath();x.arc(cx,tcy,3.5,0,7);x.fill();
+// valve stem
+x.globalAlpha=0.9;x.lineWidth=3;x.beginPath();x.moveTo(cx,tcy+Rrim+1);x.lineTo(cx,contactY+2);x.stroke();
+// ground line (fixed)
+x.globalAlpha=0.3;x.lineWidth=1.5;x.beginPath();x.moveTo(cx-Ro-10,contactY+2);x.lineTo(cx+Ro+10,contactY+2);x.stroke();
+// gauge dial + PSI (top-right)
+const gx=cx+118,gy=cy-40,gr=34;x.globalAlpha=0.2;x.lineWidth=3;x.strokeStyle=AC;x.beginPath();x.arc(gx,gy,gr,Math.PI,2*Math.PI);x.stroke();
+for(let i=0;i<=8;i++){const a=Math.PI+i/8*Math.PI;x.globalAlpha=i%2?0.25:0.5;x.lineWidth=i%2?1:2;x.beginPath();x.moveTo(gx+Math.cos(a)*gr,gy+Math.sin(a)*gr);x.lineTo(gx+Math.cos(a)*(gr-(i%2?5:9)),gy+Math.sin(a)*(gr-(i%2?5:9)));x.stroke();}
+const na=Math.PI+f*Math.PI;x.globalAlpha=0.95;x.lineWidth=2.2;x.beginPath();x.moveTo(gx,gy);x.lineTo(gx+Math.cos(na)*(gr-5),gy+Math.sin(na)*(gr-5));x.stroke();x.beginPath();x.arc(gx,gy,4,0,7);x.fill();
+x.globalAlpha=0.95;x.fillStyle=AC;x.font='bold 20px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';
+x.fillText(Math.round(f*35),gx,gy+22);x.font='10px ui-monospace,monospace';x.globalAlpha=0.6;x.fillText('PSI',gx,gy+38);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

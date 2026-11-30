@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Feeds preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">LIVE FEEDS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const TW=120,TH=82,GAP=10,X0=230-TW-GAP/2,Y0=118;
+const tiles=[];for(let r=0;r<2;r++)for(let c=0;c<2;c++)tiles.push({x:X0+c*(TW+GAP),y:Y0+r*(TH+GAP),ph:Math.random()*7,sp:0.3+Math.random()*0.3,subY:Math.random()});
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+const active=Math.floor(T/1.6)%4;
+tiles.forEach((t,i)=>{const on=i===active;
+x.save();x.beginPath();x.rect(t.x,t.y,TW,TH);x.clip();
+x.globalAlpha=0.06;x.fillStyle=AC;x.fillRect(t.x,t.y,TW,TH);
+// scanlines
+x.globalAlpha=0.05;x.strokeStyle=AC;x.lineWidth=1;for(let yy=t.y;yy<t.y+TH;yy+=4){x.beginPath();x.moveTo(t.x,yy);x.lineTo(t.x+TW,yy);x.stroke();}
+// scan sweep
+const sy=t.y+((T*t.sp*TH*1.4+t.ph*20)%(TH+10));x.globalAlpha=0.12;x.fillStyle=AC;x.fillRect(t.x,sy-6,TW,8);
+// subject blip moving
+const bx=t.x+10+((T*18+t.ph*30)%(TW-20)),by=t.y+TH*0.5+Math.sin(T*1.5+t.ph)*12;x.globalAlpha=0.5;x.beginPath();x.arc(bx,by,3,0,7);x.fill();
+x.globalAlpha=0.15;x.strokeRect(bx-7,by-9,14,18);
+x.restore();
+// border
+x.globalAlpha=on?0.95:0.4;x.strokeStyle=AC;x.lineWidth=on?2.4:1.5;x.strokeRect(t.x,t.y,TW,TH);
+// REC
+const bl=0.5+0.5*Math.sin(T*4+i);x.globalAlpha=0.5+0.5*bl;x.fillStyle=AC;x.beginPath();x.arc(t.x+8,t.y+9,3,0,7);x.fill();
+x.globalAlpha=0.7;x.font='8px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';x.fillText('REC',t.x+15,t.y+9);
+x.globalAlpha=0.5;x.textAlign='right';x.fillText('CAM'+(i+1),t.x+TW-6,t.y+9);
+// timestamp
+x.globalAlpha=0.5;x.textAlign='left';x.fillText('00:'+String(Math.floor(T*1)%60).padStart(2,'0'),t.x+6,t.y+TH-8);
+// active corner brackets
+if(on){x.globalAlpha=0.9;x.lineWidth=2;const b=10;for(const sx of[0,1])for(const sry of[0,1]){const X=t.x+sx*TW,Y=t.y+sry*TH,dx=sx?-1:1,dy=sry?-1:1;
+x.beginPath();x.moveTo(X,Y);x.lineTo(X+dx*b,Y);x.moveTo(X,Y);x.lineTo(X,Y+dy*b);x.stroke();}}});
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

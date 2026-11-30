@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bluetooth preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">BLUETOOTH</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; SCANNING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=196,R=120;
+const devs=[];let s=8;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return (s>>>8)/16777216;};
+for(let i=0;i<11;i++)devs.push({a:rnd()*6.2832,d:0.24+rnd()*0.72,ph:rnd()*7});
+function rune(bx,by,h,al){const w=h*0.52;x.globalAlpha=al;x.strokeStyle=AC;x.lineWidth=h>12?2.4:1.6;x.lineJoin='round';
+x.beginPath();x.moveTo(bx-w,by+h*0.5);x.lineTo(bx+w,by-h*0.5);x.lineTo(bx,by-h);x.lineTo(bx,by+h);x.lineTo(bx+w,by+h*0.5);x.lineTo(bx-w,by-h*0.5);x.stroke();}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+const p=(T*0.5)%1,ringR=p*R;
+x.strokeStyle=AC;for(let k=0;k<2;k++){const pp=(p+k*0.5)%1;x.globalAlpha=(1-pp)*0.4;x.lineWidth=2;x.beginPath();x.arc(cx,cy,pp*R,0,7);x.stroke();}
+x.globalAlpha=0.06;for(let k=1;k<=3;k++){x.beginPath();x.arc(cx,cy,R*k/3,0,7);x.stroke();}
+let found=0;devs.forEach(dv=>{const dr=dv.d*R;const isf=ringR>=dr;if(isf)found++;if(!isf)return;
+const px=cx+Math.cos(dv.a)*dr,py=cy+Math.sin(dv.a)*dr;const age=Math.min(1,(ringR-dr)/18),al=0.4+0.5*age;
+// advertising pulse
+const adv=((T*1.2)+dv.ph)%1;x.globalAlpha=(1-adv)*0.4*age;x.strokeStyle=AC;x.lineWidth=1.4;x.beginPath();x.arc(px,py,4+adv*12,0,7);x.stroke();
+rune(px,py,7,al);
+if(ringR-dr<12){x.globalAlpha=(1-(ringR-dr)/12)*0.6;x.strokeStyle=AC;x.lineWidth=1.6;x.beginPath();x.arc(px,py,6+(ringR-dr),0,7);x.stroke();}});
+// central BT rune emitting
+const adv=(T*1.4)%1;x.globalAlpha=(1-adv)*0.5;x.strokeStyle=AC;x.lineWidth=2;x.beginPath();x.arc(cx,cy,14+adv*22,0,7);x.stroke();
+rune(cx,cy,15,0.95);
+// count
+x.globalAlpha=0.8;x.fillStyle=AC;x.font='bold 13px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';x.fillText('DEVICES '+found,cx,cy+R+22);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

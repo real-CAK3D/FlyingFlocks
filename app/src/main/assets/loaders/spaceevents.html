@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Space Events preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">SPACE EVENTS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=225;
+const XMIN=66,YMIN=78,FW=328,FH=294;
+const stars=[];for(let i=0;i<60;i++)stars.push({x:XMIN+Math.random()*FW,y:YMIN+Math.random()*FH,r:0.5+Math.random()*1.7,tw:Math.random()*7,vx:(Math.random()-0.5)*9,vy:(Math.random()-0.5)*9,w:0.3+Math.random()*0.6,p:Math.random()*7,fl:Math.random()});
+const pr=24;
+function wrap(v,min,span){let r=(v-min)%span;if(r<0)r+=span;return min+r;}
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000;x.clearRect(0,0,460,460);
+const pcx=cx+66+Math.sin(dt*0.3)*9,pcy=cy+62+Math.cos(dt*0.24)*7;
+// drifting, floating stars
+x.fillStyle=AC;for(const s of stars){const tw=0.3+0.5*Math.abs(Math.sin(dt*1.6+s.tw));
+const sx=wrap(s.x+s.vx*dt+Math.sin(dt*s.w+s.p)*5,XMIN,FW),sy=wrap(s.y+s.vy*dt+Math.cos(dt*s.w+s.p)*5,YMIN,FH);
+const fp=(dt*0.08+s.fl)%1,flare=fp<0.05?(1-fp/0.05):0;
+x.globalAlpha=tw;x.beginPath();x.arc(sx,sy,s.r+flare*2,0,7);x.fill();
+if(flare>0.1){x.globalAlpha=flare*0.6;x.lineWidth=1.2;x.strokeStyle=AC;x.beginPath();x.arc(sx,sy,4+(1-flare)*14,0,7);x.stroke();
+x.globalAlpha=flare;x.lineWidth=1;x.beginPath();x.moveTo(sx-6,sy);x.lineTo(sx+6,sy);x.moveTo(sx,sy-6);x.lineTo(sx,sy+6);x.stroke();x.fillStyle=AC;}}
+// ringed planet
+x.globalAlpha=0.5;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();x.arc(pcx,pcy,pr,0,7);x.stroke();
+x.globalAlpha=0.12;x.fillStyle=AC;x.beginPath();x.arc(pcx,pcy,pr,0,7);x.fill();
+x.globalAlpha=0.2;x.lineWidth=1;for(let k=1;k<=3;k++){const yy=pcy-pr*0.4+k*pr*0.3;x.beginPath();x.moveTo(pcx-Math.sqrt(Math.max(0,pr*pr-(yy-pcy)*(yy-pcy))),yy);x.lineTo(pcx+Math.sqrt(Math.max(0,pr*pr-(yy-pcy)*(yy-pcy))),yy);x.stroke();}
+x.globalAlpha=0.7;x.lineWidth=2;x.beginPath();x.ellipse(pcx,pcy,pr*1.8,pr*0.5,-0.45,0,7);x.stroke();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

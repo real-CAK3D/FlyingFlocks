@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Targets bullseye preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<div style="position:relative;width:320px;height:320px;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#19f06a;font-size:22px;">&#9678;</div>
+</div>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">TARGETS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const cx=230,cy=230,R=150,AC='#19f06a';
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000;x.clearRect(0,0,460,460);
+x.strokeStyle=AC;
+// bullseye rings
+for(let i=4;i>=1;i--){x.globalAlpha=0.1+0.12*(i%2);x.lineWidth=1.5;x.beginPath();x.arc(cx,cy,R*i/4,0,7);x.stroke();}
+// crosshair
+x.globalAlpha=0.25;x.lineWidth=1;
+x.beginPath();x.moveTo(cx-R,cy);x.lineTo(cx-30,cy);x.moveTo(cx+30,cy);x.lineTo(cx+R,cy);
+x.moveTo(cx,cy-R);x.lineTo(cx,cy-30);x.moveTo(cx,cy+30);x.lineTo(cx,cy+R);x.stroke();
+// rotating outer ticks
+const rot=dt*0.5;for(let i=0;i<24;i++){const a=rot+i*Math.PI/12;x.globalAlpha=i%6==0?0.6:0.2;x.lineWidth=i%6==0?2:1;
+x.beginPath();x.moveTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);x.lineTo(cx+Math.cos(a)*(R-(i%6==0?16:8)),cy+Math.sin(a)*(R-(i%6==0?16:8)));x.stroke();}
+// lock-on reticle: corner brackets contract then snap+flash
+const lf=(dt*0.6)%1;const s=R*(0.92-0.55*lf);const bl=s*0.3;
+const snap=lf>0.92;x.globalAlpha=snap?1:0.4+0.4*lf;x.lineWidth=snap?3:2;
+for(const sx of[-1,1])for(const sy of[-1,1]){const X=cx+sx*s,Y=cy+sy*s;
+x.beginPath();x.moveTo(X,Y);x.lineTo(X-sx*bl,Y);x.moveTo(X,Y);x.lineTo(X,Y-sy*bl);x.stroke();}
+if(snap){x.globalAlpha=(1-(lf-0.92)/0.08)*0.5;x.lineWidth=2;x.beginPath();x.arc(cx,cy,s*1.4,0,7);x.stroke();}
+// center bullseye dot
+x.globalAlpha=0.9;x.fillStyle=AC;x.beginPath();x.arc(cx,cy,4,0,7);x.fill();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

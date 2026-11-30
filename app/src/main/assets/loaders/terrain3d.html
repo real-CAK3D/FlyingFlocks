@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D Terrain preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<div style="position:relative;width:320px;height:320px;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#19f06a;font-size:22px;">&#9650;</div>
+</div>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">3D TERRAIN &amp; AR</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const cx=230,AC='#19f06a',ROWS=13,COLS=14,HOR=150;
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000;x.clearRect(0,0,460,460);
+const scroll=dt*1.4;const pts=[];
+for(let j=0;j<=ROWS;j++){const row=[];const d=ROWS-j;const persp=150/(d+2.1);
+for(let i=0;i<=COLS;i++){const wx=i-COLS/2;
+const h=0.55*Math.sin(wx*0.7+(j+scroll)*0.6)*Math.cos((j+scroll)*0.32+wx*0.18)+0.2*Math.sin(wx*1.3-(j+scroll)*0.4);
+const sx=cx+wx*persp*0.28;const sy=HOR+persp*1.15-h*persp*1.1;
+row.push([sx,sy,d]);}pts.push(row);}
+x.strokeStyle=AC;x.lineWidth=1;
+for(let j=0;j<=ROWS;j++)for(let i=0;i<=COLS;i++){const[px,py,d]=pts[j][i];const al=Math.max(0.05,0.85-d*0.065);
+if(i<COLS){const[qx,qy]=pts[j][i+1];x.globalAlpha=al;x.beginPath();x.moveTo(px,py);x.lineTo(qx,qy);x.stroke();}
+if(j<ROWS){const[qx,qy]=pts[j+1][i];x.globalAlpha=al*0.8;x.beginPath();x.moveTo(px,py);x.lineTo(qx,qy);x.stroke();}}
+// horizon glow line
+x.globalAlpha=0.3;x.lineWidth=1.5;x.beginPath();x.moveTo(cx-130,HOR);x.lineTo(cx+130,HOR);x.stroke();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

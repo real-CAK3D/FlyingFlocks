@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visible Passes preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">VISIBLE PASSES</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,HZ=296,R=124;
+const passes=[[[cx-112,HZ],[cx-24,HZ-158],[cx+104,HZ]],[[cx-92,HZ],[cx+34,HZ-116],[cx+120,HZ]],[[cx-58,HZ],[cx+14,HZ-84],[cx+76,HZ]]];
+const bez=(p,t)=>{const u=1-t;return[u*u*p[0][0]+2*u*t*p[1][0]+t*t*p[2][0],u*u*p[0][1]+2*u*t*p[1][1]+t*t*p[2][1]];};
+const stars=[];for(let i=0;i<40;i++){const a=Math.random()*Math.PI,rr=Math.random()*R*0.95;stars.push([cx+Math.cos(a)*rr,HZ-Math.sin(a)*rr,0.5+Math.random()*1.4,Math.random()*7]);}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// dome
+x.strokeStyle=AC;x.globalAlpha=0.3;x.lineWidth=1.6;x.beginPath();x.arc(cx,HZ,R,Math.PI,2*Math.PI);x.stroke();
+x.globalAlpha=0.4;x.beginPath();x.moveTo(cx-R-8,HZ);x.lineTo(cx+R+8,HZ);x.stroke();
+// altitude rings
+x.globalAlpha=0.1;for(let k=1;k<3;k++){x.beginPath();x.arc(cx,HZ,R*k/3,Math.PI,2*Math.PI);x.stroke();}
+// stars
+x.fillStyle=AC;for(const s of stars){x.globalAlpha=0.2+0.3*Math.abs(Math.sin(T*2+s[3]));x.beginPath();x.arc(s[0],s[1],s[2],0,7);x.fill();}
+// predicted passes (faint dashed)
+x.setLineDash([3,4]);x.lineWidth=1.4;passes.forEach((p,i)=>{x.globalAlpha=0.18;x.beginPath();x.moveTo(p[0][0],p[0][1]);for(let t=0.05;t<=1;t+=0.05){const q=bez(p,t);x.lineTo(q[0],q[1]);}x.stroke();});
+x.setLineDash([]);
+// active satellite travelling a pass
+const pi=Math.floor(T/1.4)%passes.length,tt=(T/1.4)%1,p=passes[pi];
+// drawn arc up to tt (bright)
+x.globalAlpha=0.85;x.lineWidth=2.2;x.beginPath();x.moveTo(p[0][0],p[0][1]);for(let t=0.02;t<=tt;t+=0.02){const q=bez(p,t);x.lineTo(q[0],q[1]);}x.stroke();
+// trail dots + sat
+for(let k=0;k<8;k++){const tk=tt-k*0.025;if(tk<0)break;const q=bez(p,tk);x.globalAlpha=(1-k/8)*0.7;x.fillStyle=AC;x.beginPath();x.arc(q[0],q[1],(3-k*0.3),0,7);x.fill();}
+const sat=bez(p,tt);x.globalAlpha=0.3;x.beginPath();x.arc(sat[0],sat[1],8,0,7);x.fill();x.globalAlpha=1;
+// little sat glyph
+x.save();x.translate(sat[0],sat[1]);x.fillRect(-2.5,-2.5,5,5);x.globalAlpha=0.7;x.fillRect(-7,-1.4,4,2.8);x.fillRect(3,-1.4,4,2.8);x.restore();
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

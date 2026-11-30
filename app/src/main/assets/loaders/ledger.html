@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Device Ledger preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">DEVICE LEDGER</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const PX=98,PY=108,PW=264,PH=224,ROWH=26,HDR=PY+26;
+function hx(n){n=(n*2654435761)>>>0;const h=i=>((n>>(i*5))&0xff).toString(16).padStart(2,'0').toUpperCase();return h(0)+':'+h(1)+':'+h(2);}
+const KIND=['WiFi','BT','RF','STA'];
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// panel
+x.globalAlpha=0.06;x.fillStyle=AC;x.fillRect(PX,PY,PW,PH);
+x.globalAlpha=0.35;x.strokeStyle=AC;x.lineWidth=1.4;x.strokeRect(PX,PY,PW,PH);
+// header
+x.globalAlpha=0.8;x.fillStyle=AC;x.font='bold 11px ui-monospace,monospace';x.textBaseline='middle';
+x.textAlign='left';x.fillText('ID',PX+12,PY+13);x.fillText('TYPE',PX+108,PY+13);x.fillText('SIG',PX+168,PY+13);
+x.textAlign='right';x.fillText('#',PX+PW-12,PY+13);
+x.globalAlpha=0.3;x.beginPath();x.moveTo(PX+8,HDR);x.lineTo(PX+PW-8,HDR);x.stroke();
+// scrolling rows
+x.save();x.beginPath();x.rect(PX,HDR,PW,PH-(HDR-PY));x.clip();
+const speed=26,scroll=T*speed,base=Math.floor(scroll/ROWH);const frac=scroll-base*ROWH;
+const visible=Math.ceil((PH-(HDR-PY))/ROWH)+1;
+for(let i=0;i<=visible;i++){const idx=base+ (visible-i);const y=HDR+8+ (i*ROWH) - frac + 6;
+if(y<HDR||y>PY+PH)continue;const newest=i===visible;const al=newest?1:0.6;
+const id=hx(idx),kind=KIND[idx%4],sig=-30-(idx*37%60),rank=idx;
+x.globalAlpha=newest?1:0.22;x.fillStyle=AC;x.beginPath();x.arc(PX+14,y,2.6,0,7);x.fill();
+x.globalAlpha=al;x.font='12px ui-monospace,monospace';x.textAlign='left';
+x.fillText(id,PX+26,y);x.globalAlpha=al*0.8;x.fillText(kind,PX+108,y);x.fillText(sig+'d',PX+168,y);
+x.textAlign='right';x.globalAlpha=al*0.6;x.fillText('#'+(1000+idx),PX+PW-12,y);
+// check tick
+x.globalAlpha=al;x.strokeStyle=AC;x.lineWidth=1.6;x.beginPath();x.moveTo(PX+PW-54,y);x.lineTo(PX+PW-50,y+3);x.lineTo(PX+PW-44,y-4);x.stroke();
+if(newest){x.globalAlpha=0.12;x.fillStyle=AC;x.fillRect(PX+2,y-11,PW-4,22);}}
+x.restore();
+// count footer
+x.globalAlpha=0.5;x.fillStyle=AC;x.font='11px ui-monospace,monospace';x.textAlign='left';
+x.fillText('LOGGED '+(1000+base+ Math.ceil((PH-(HDR-PY))/ROWH)),PX+10,PY+PH+14);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

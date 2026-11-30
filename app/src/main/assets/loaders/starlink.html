@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Starlink Train preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">STARLINK TRAIN</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const cx=230,cy=230,R=94,OR=140,AC='#19f06a';
+const N=30,g=Math.PI*(3-Math.sqrt(5)),nodes=[];
+for(let i=0;i<N;i++){const y=1-2*(i+0.5)/N,rr=Math.sqrt(Math.max(0,1-y*y)),th=i*g;nodes.push([rr*Math.cos(th),y,rr*Math.sin(th)]);}
+function sat(px,py,s,a,dir){x.save();x.translate(px,py);x.rotate(dir);x.scale(s,s);x.globalAlpha=a;x.fillStyle=AC;x.strokeStyle=AC;
+x.lineWidth=1.3;x.beginPath();x.moveTo(0,-7);x.lineTo(0,7);x.stroke();            // mast
+x.fillRect(-2.6,-2.6,5.2,5.2);                                                    // body
+x.globalAlpha=a*0.7;x.fillRect(-9,-1.8,5.5,3.6);x.fillRect(3.5,-1.8,5.5,3.6);      // panels
+x.restore();}
+function ring(sp,tilt,n,phase){const ct=Math.cos(tilt),st=Math.sin(tilt),pts=[];
+for(let k=0;k<n;k++){const a=sp+phase+k*6.2832/n;
+const vx=Math.cos(a)*OR,vy=Math.sin(a)*OR*st,vz=Math.sin(a)*ct;
+const da=a+0.02,tx=Math.cos(da)*OR,ty=Math.sin(da)*OR*st;
+pts.push([cx+vx,cy+vy,vz,Math.atan2(ty-vy,tx-vx)]);}
+pts.sort((p,q)=>p[2]-q[2]);
+for(const[Px,Py,z,dir]of pts){const f=(z+1)/2,s=0.6+0.7*f,al=0.4+0.6*f;sat(Px,Py,s,al,dir);}}
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000,sp=dt*0.45;x.clearRect(0,0,460,460);
+const ca=Math.cos(sp),sa=Math.sin(sp),pr=[];
+for(const[nx,ny,nz]of nodes){const X=nx*ca+nz*sa,Z=-nx*sa+nz*ca;pr.push([cx+X*R,cy-ny*R,Z]);}
+x.strokeStyle=AC;x.globalAlpha=0.1;x.lineWidth=1;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const dd=nodes[i][0]*nodes[j][0]+nodes[i][1]*nodes[j][1]+nodes[i][2]*nodes[j][2];
+if(dd>0.68){const f=((pr[i][2]+pr[j][2])/2+1)/2;if(f<0.3)continue;x.globalAlpha=0.04+0.14*f;x.beginPath();x.moveTo(pr[i][0],pr[i][1]);x.lineTo(pr[j][0],pr[j][1]);x.stroke();}}
+for(let i=0;i<N;i++){const f=(pr[i][2]+1)/2;x.globalAlpha=0.15+0.5*f;x.fillStyle=AC;x.beginPath();x.arc(pr[i][0],pr[i][1],1+1.6*f,0,7);x.fill();}
+ring(sp,0.95,6,0);ring(-sp*1.1,-0.95,5,0.5);
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

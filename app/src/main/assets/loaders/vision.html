@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vision preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">VISION</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=222,EW=128,EH=66,RI=50;
+let t0=performance.now();
+function eyeTrace(eh){x.beginPath();x.moveTo(cx-EW,cy);x.quadraticCurveTo(cx,cy-eh,cx+EW,cy);x.quadraticCurveTo(cx,cy+eh,cx-EW,cy);x.closePath();}
+function frame(now){const dt=(now-t0)/1000;x.clearRect(0,0,460,460);
+const cyc=dt%4;const blink=cyc<0.2?(1-Math.abs(cyc-0.1)/0.1):0;const o=1-blink*0.96;const eh=EH*o;
+const gaze=Math.sin(dt*0.5)*20,irx=cx+gaze,iry=cy;
+x.strokeStyle=AC;x.fillStyle=AC;
+if(o>0.14){
+ x.save();eyeTrace(eh);x.clip();
+ // iris rings
+ x.globalAlpha=0.25;x.lineWidth=1.5;x.beginPath();x.arc(irx,iry,RI,0,7);x.stroke();
+ x.globalAlpha=0.18;x.beginPath();x.arc(irx,iry,RI*0.66,0,7);x.stroke();
+ const rp=14+5*Math.sin(dt*1.3);
+ // iris spokes
+ x.globalAlpha=0.3;x.lineWidth=1;for(let k=0;k<30;k++){const a=k*6.2832/30+dt*0.1;x.beginPath();x.moveTo(irx+Math.cos(a)*rp,iry+Math.sin(a)*rp);x.lineTo(irx+Math.cos(a)*RI,iry+Math.sin(a)*RI);x.stroke();}
+ // scan line
+ const sweep=(dt*0.5)%1,scanY=cy-EH+sweep*EH*2;
+ x.globalAlpha=0.8;x.lineWidth=2;x.beginPath();x.moveTo(cx-EW,scanY);x.lineTo(cx+EW,scanY);x.stroke();
+ x.globalAlpha=0.1;x.fillRect(cx-EW,scanY-10,EW*2,10);
+ // pupil + catchlight
+ x.globalAlpha=0.95;x.beginPath();x.arc(irx,iry,rp,0,7);x.fill();
+ x.globalAlpha=0.9;x.fillStyle='#bfffd8';x.beginPath();x.arc(irx-rp*0.3,iry-rp*0.3,rp*0.28,0,7);x.fill();x.fillStyle=AC;
+ x.restore();
+}
+// eyelids outline
+x.globalAlpha=0.9;x.lineWidth=2.5;eyeTrace(Math.max(eh,2));x.stroke();
+// brow / lower lash ticks
+x.globalAlpha=0.3;x.lineWidth=1.5;x.beginPath();x.moveTo(cx-EW-10,cy-6);x.quadraticCurveTo(cx,cy-EH-16,cx+EW+10,cy-6);x.stroke();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

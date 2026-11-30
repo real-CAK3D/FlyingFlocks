@@ -1,0 +1,52 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">WEATHER</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a',CYCLE=3;
+const cx=230,cy=205;
+const drops=[];for(let i=0;i<20;i++)drops.push({dx:-60+Math.random()*120,off:Math.random(),sp:0.55+Math.random()*0.4,len:7+Math.random()*7});
+const ramp=(t,a,b)=>Math.max(0,Math.min(1,(t-a)/(b-a)));
+const pulse=(t,a,b,c,d)=>Math.min(ramp(t,a,b),1-ramp(t,c,d));
+const lerp=(a,b,t)=>a+(b-a)*t;
+function cloudPath(ccx,ccy){const p=new Path2D();
+for(const[a,b,r]of[[-40,-6,30],[-6,-22,37],[34,-8,28],[8,4,32]])p.arc(ccx+a,ccy+b,r,0,7);
+p.rect(ccx-48,ccy-2,96,22);return p;}
+let t0=performance.now();
+const FT=new URLSearchParams(location.search).get('t');
+function frame(now){const dt=(now-t0)/1000;const t=FT!==null?parseFloat(FT):(dt%CYCLE)/CYCLE;x.clearRect(0,0,460,460);
+const cloudA=pulse(t,0.20,0.32,0.70,0.84);
+const cloudX = t<0.2?cx-250 : t<0.4?lerp(cx-250,cx,ramp(t,0.2,0.4)) : t<0.66?cx : t<0.86?lerp(cx,cx+280,ramp(t,0.66,0.86)) : cx-250;
+const rainA=pulse(t,0.42,0.52,0.66,0.76);
+const windA=pulse(t,0.64,0.72,0.82,0.90);
+const sunA=1-cloudA*Math.max(0,1-Math.abs(cloudX-cx)/120);
+// sun
+const sx=cx,sy=cy-26;x.strokeStyle=AC;x.fillStyle=AC;
+if(sunA>0.01){
+x.globalAlpha=0.85*sunA;x.lineWidth=2.4;for(let k=0;k<12;k++){const a=dt*0.6+k*Math.PI/6,rr=34+3*Math.sin(dt*2+k);
+x.beginPath();x.moveTo(sx+Math.cos(a)*25,sy+Math.sin(a)*25);x.lineTo(sx+Math.cos(a)*rr,sy+Math.sin(a)*rr);x.stroke();}
+x.globalAlpha=0.32*sunA;x.beginPath();x.arc(sx,sy,19,0,7);x.fill();
+x.globalAlpha=0.9*sunA;x.lineWidth=2.4;x.beginPath();x.arc(sx,sy,19,0,7);x.stroke();}
+// rain (under cloud)
+if(rainA>0.01){x.strokeStyle=AC;x.lineWidth=2;const base=cy+20,span=120;
+for(const d of drops){const y=((dt*d.sp+d.off)%1)*span;const al=Math.min(1,y/18)*(1-y/span);
+x.globalAlpha=(0.3+0.5*al)*rainA;x.beginPath();x.moveTo(cloudX+d.dx,base+y);x.lineTo(cloudX+d.dx-3,base+y+d.len);x.stroke();}}
+// cloud (single uniform fill)
+if(cloudA>0.01){const p=cloudPath(cloudX,cy-14);x.globalAlpha=0.8*cloudA;x.fillStyle=AC;x.fill(p);
+x.globalAlpha=0.9*cloudA;x.fillStyle='#bfffd8';x.globalAlpha=0.0;}
+// wind gusts blowing across
+if(windA>0.01){x.strokeStyle=AC;x.lineWidth=2.2;x.lineCap='round';
+for(let i=0;i<4;i++){const ph=((dt*1.3)+i*0.27)%1,gx=lerp(cx-130,cx+180,ph),gy=cy-40+i*18;
+const al=Math.sin(ph*Math.PI)*windA;x.globalAlpha=0.7*al;
+x.beginPath();x.moveTo(gx-40,gy);x.quadraticCurveTo(gx,gy-6,gx+34,gy);x.quadraticCurveTo(gx+46,gy+5,gx+34,gy+9);x.stroke();}x.lineCap='butt';}
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

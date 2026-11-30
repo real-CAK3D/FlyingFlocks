@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sky Conditions preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">SKY CONDITIONS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=196,R=122;
+const stars=[];for(let i=0;i<60;i++){const a=Math.random()*7,rr=Math.sqrt(Math.random())*R*0.96;stars.push([Math.cos(a)*rr,Math.sin(a)*rr,0.5+Math.random()*1.7,Math.random()*7]);}
+const clouds=[];for(let i=0;i<4;i++)clouds.push({y:-R*0.6+Math.random()*R*1.2,sp:10+Math.random()*14,off:Math.random()*460,s:0.8+Math.random()*0.7});
+function cloud(ccx,ccy,s,al){x.globalAlpha=al;x.fillStyle=AC;for(const[a,b,r]of[[-26,2,15],[-6,-7,19],[14,-1,15],[30,4,13]]){x.beginPath();x.arc(ccx+a*s,ccy+b*s,r*s,0,7);x.fill();}x.fillRect(ccx-30*s,ccy+2*s,60*s,9*s);}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// dome rim
+x.strokeStyle=AC;x.globalAlpha=0.35;x.lineWidth=2.4;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+x.save();x.beginPath();x.arc(cx,cy,R-2,0,7);x.clip();
+// alt-az grid
+x.globalAlpha=0.07;x.lineWidth=1;for(let k=1;k<4;k++){x.beginPath();x.arc(cx,cy,R*k/4,0,7);x.stroke();}
+for(let k=0;k<8;k++){const a=k*Math.PI/4;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);x.stroke();}
+// stars
+x.fillStyle=AC;for(const s of stars){x.globalAlpha=0.25+0.45*Math.abs(Math.sin(T*2+s[3]));x.beginPath();x.arc(cx+s[0],cy+s[1],s[2],0,7);x.fill();}
+// moon
+x.globalAlpha=0.85;x.fillStyle=AC;x.beginPath();x.arc(cx+52,cy-54,16,0,7);x.fill();x.globalAlpha=1;x.fillStyle='#05140c';x.beginPath();x.arc(cx+44,cy-56,14,0,7);x.fill();
+// drifting clouds
+for(const c of clouds){const px=((c.off+T*c.sp)%(2*R+120))-60-R+cx;cloud(px,cy+c.y,c.s,0.13);}
+x.restore();
+// cardinal labels
+x.globalAlpha=0.7;x.fillStyle=AC;x.font='bold 12px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';
+x.fillText('N',cx,cy-R-10);x.fillText('S',cx,cy+R+11);x.fillText('E',cx-R-11,cy);x.fillText('W',cx+R+11,cy);
+// overlay readout
+x.globalAlpha=0.5;x.font='9px ui-monospace,monospace';x.textAlign='left';x.fillText('ALL-SKY · CLOUD '+(22+Math.round(8*Math.sin(T*0.4)))+'%',cx-R+4,cy+R-8);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

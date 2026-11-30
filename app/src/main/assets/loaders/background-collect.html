@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Background Collect preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<div style="position:relative;width:320px;height:320px;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#19f06a;font-size:26px;">&#9673;</div>
+</div>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">BACKGROUND COLLECT</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const cx=230,cy=230,R=150,RMIN=46,AC='#19f06a';
+const P=16,parts=[];for(let i=0;i<P;i++)parts.push({a:Math.random()*6.28,off:Math.random(),sp:0.12+Math.random()*0.1,turn:0.6+Math.random()*0.9});
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000;x.clearRect(0,0,460,460);
+x.strokeStyle=AC;x.lineWidth=1;x.globalAlpha=0.1;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+// accumulation arc, fills then resets
+const prog=(dt*0.25)%1;x.globalAlpha=0.6;x.lineWidth=3;x.beginPath();x.arc(cx,cy,R,-Math.PI/2,-Math.PI/2+prog*6.2832);x.stroke();
+// inward-drifting collected dots
+x.fillStyle=AC;
+for(const p of parts){const frac=(dt*p.sp+p.off)%1;const r=RMIN+(R-RMIN)*(1-frac);const ang=p.a+frac*p.turn*6.2832;
+const px=cx+Math.cos(ang)*r,py=cy+Math.sin(ang)*r;const al=Math.sin(frac*Math.PI);
+x.globalAlpha=0.15+0.75*al;x.beginPath();x.arc(px,py,1.6+2.4*(1-frac),0,7);x.fill();
+// faint trail
+x.globalAlpha=0.12*al;x.beginPath();const r2=r+8;x.arc(cx+Math.cos(ang-0.12)*r2,cy+Math.sin(ang-0.12)*r2,1.2,0,7);x.fill();}
+// collection pulse ring around the icon slot
+const pulse=(dt*0.8)%1;x.globalAlpha=(1-pulse)*0.4;x.lineWidth=2;x.beginPath();x.arc(cx,cy,RMIN-6+pulse*10,0,7);x.stroke();
+x.globalAlpha=0.3;x.lineWidth=1.5;x.beginPath();x.arc(cx,cy,RMIN-6,0,7);x.stroke();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

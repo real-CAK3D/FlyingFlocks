@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alerts preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:15px;letter-spacing:3px;">ALERTS &amp; THREATS</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=194,HW=104,HH=72;
+const breaches=[[cx,cy-HH,0,-1],[cx+HW,cy,1,0],[cx,cy+HH,0,1],[cx-HW,cy,-1,0]];
+const ss=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t);};
+let t0=performance.now();const FT=new URLSearchParams(location.search).get('t');
+function frame(now){const T=FT!==null?parseFloat(FT):(now-t0)/1000;x.clearRect(0,0,460,460);
+const cyc=(T/3.4)%1,bi=Math.floor(T/3.4)%breaches.length,b=breaches[bi];
+const approach=ss(0.05,0.46,cyc),inside=ss(0.52,0.84,cyc),breached=cyc>0.46&&cyc<0.92,alarm=cyc>0.46;
+// perimeter fence (dashed), gapped at breach while breached
+x.strokeStyle=AC;x.lineWidth=2.2;x.setLineDash([7,5]);x.globalAlpha=alarm?0.4:0.8;
+x.beginPath();x.roundRect(cx-HW,cy-HH,2*HW,2*HH,14);x.stroke();x.setLineDash([]);
+// scan dot travelling perimeter (calm state)
+if(!alarm){const per=2*(2*HW+2*HH),dd=(T*120)%per;let px,py;const w=2*HW,h=2*HH;
+if(dd<w){px=cx-HW+dd;py=cy-HH;}else if(dd<w+h){px=cx+HW;py=cy-HH+(dd-w);}else if(dd<2*w+h){px=cx+HW-(dd-w-h);py=cy+HH;}else{px=cx-HW;py=cy+HH-(dd-2*w-h);}
+x.globalAlpha=0.9;x.fillStyle=AC;x.beginPath();x.arc(px,py,3.5,0,7);x.fill();
+x.globalAlpha=0.9;x.fillStyle=AC;x.font='10px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';x.fillText('SECURE',cx,cy);}
+// breach flare + gap
+const bxp=b[0],byp=b[1];
+if(breached){x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=3;
+// break marks
+x.beginPath();x.moveTo(bxp-b[1]*14-b[3]*0,byp);x.stroke();
+x.save();x.translate(bxp,byp);x.rotate(Math.atan2(b[3],b[2]));x.globalAlpha=0.9;x.lineWidth=3;
+x.beginPath();x.moveTo(0,-14);x.lineTo(6,-4);x.lineTo(-4,2);x.lineTo(4,14);x.stroke();x.restore();
+// alarm ring from breach
+const ap=(cyc-0.46)/0.46;x.globalAlpha=(1-ap)*0.55;x.lineWidth=2;x.beginPath();x.arc(bxp,byp,6+ap*80,0,7);x.stroke();}
+// intruder
+if(cyc<0.9){let ix,iy;if(cyc<0.52){const o=70*(1-approach);ix=b[0]+b[2]*o;iy=b[1]+b[3]*o;}else{ix=b[0]+(cx-b[0])*inside;iy=b[1]+(cy-b[1])*inside;}
+x.globalAlpha=0.3;x.fillStyle=AC;x.beginPath();x.arc(ix,iy,7,0,7);x.fill();x.globalAlpha=1;x.beginPath();x.arc(ix,iy,3.4,0,7);x.fill();
+x.globalAlpha=0.25;x.lineWidth=1.4;x.beginPath();x.moveTo(ix,iy);x.lineTo(b[0]+b[2]*70,b[1]+b[3]*70);x.stroke();}
+// alarm warning + text
+if(alarm){const bl=0.5+0.5*Math.sin(T*9);const wx=cx,wy=cy+108,s=13;x.globalAlpha=0.4+0.6*bl;x.strokeStyle=AC;x.fillStyle=AC;x.lineWidth=2;
+x.beginPath();x.moveTo(wx-54,wy);x.lineTo(wx-54+s*0.85,wy+s*0.7);x.lineTo(wx-54-s*0.85,wy+s*0.7);x.closePath();x.stroke();
+x.lineWidth=2;x.beginPath();x.moveTo(wx-54,wy-s*0.3);x.lineTo(wx-54,wy+s*0.2);x.stroke();x.beginPath();x.arc(wx-54,wy+s*0.5,1.4,0,7);x.fill();
+x.font='bold 13px ui-monospace,monospace';x.textAlign='left';x.textBaseline='middle';x.fillText('BREACH DETECTED',wx-36,wy+2);}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

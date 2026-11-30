@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guide preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">GUIDE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const cx=230,cy=200,Pw=60,Ph=132,PT=cy-Ph/2,PB=cy+Ph/2;
+const ss=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t);};
+function content(x0,w,seed){x.globalAlpha=0.55;x.strokeStyle=AC;x.lineWidth=1.4;
+if(seed%2===0){x.fillStyle=AC;x.globalAlpha=0.5;x.fillRect(x0+8,PT+12,w-16,7);
+x.strokeStyle=AC;x.fillStyle=AC;x.globalAlpha=0.8;x.lineWidth=1.8;const px=x0+w/2,py=PT+44;
+x.beginPath();x.arc(px,py-7,7,Math.PI*0.75,Math.PI*0.25);x.lineTo(px,py);x.closePath();x.stroke();x.beginPath();x.arc(px,py-7,2.8,0,7);x.fill();
+x.globalAlpha=0.5;for(let i=0;i<4;i++){x.beginPath();x.moveTo(x0+9,PT+64+i*9);x.lineTo(x0+9+(w-18)*(i%2?0.7:1),PT+64+i*9);x.stroke();}}
+else{for(let i=0;i<9;i++){x.globalAlpha=0.5;x.beginPath();x.moveTo(x0+9,PT+16+i*11);x.lineTo(x0+9+(w-18)*(i%3===2?0.6:1),PT+16+i*11);x.stroke();}}}
+let t0=performance.now();const FT=new URLSearchParams(location.search).get('t');
+function frame(now){const T=FT!==null?parseFloat(FT):(now-t0)/1000;x.clearRect(0,0,460,460);
+// book thickness (back edges)
+x.globalAlpha=0.25;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();x.roundRect(cx-Pw-3,PT+3,2*Pw+6,Ph,4);x.stroke();
+// left + right pages
+x.globalAlpha=0.08;x.fillStyle=AC;x.fillRect(cx-Pw,PT,2*Pw,Ph);
+x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=2.2;x.strokeRect(cx-Pw,PT,Pw,Ph);x.strokeRect(cx,PT,Pw,Ph);
+const page=Math.floor(T/1.3);
+content(cx-Pw,Pw,page);content(cx,Pw,page+1);
+// flipping page
+const cyc=(T/1.3)%1,flipT=ss(0,0.74,cyc),ang=flipT*Math.PI,freeX=cx+Pw*Math.cos(ang);
+if(cyc<0.76){const curl=6*Math.sin(flipT*Math.PI);
+x.save();x.beginPath();x.moveTo(cx,PT);x.lineTo(freeX,PT+curl*Math.sign(Pw*Math.cos(ang)||1)*0+curl);x.lineTo(freeX,PB-curl);x.lineTo(cx,PB);x.closePath();
+x.globalAlpha=0.2;x.fillStyle=AC;x.fill();x.clip();
+content(Math.min(cx,freeX),Math.abs(freeX-cx),page+ (ang<Math.PI/2?2:1));x.restore();
+x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=2;x.beginPath();x.moveTo(cx,PT);x.lineTo(freeX,PT+curl);x.lineTo(freeX,PB-curl);x.lineTo(cx,PB);x.closePath();x.stroke();
+// leading edge highlight
+x.globalAlpha=1;x.lineWidth=2.4;x.beginPath();x.moveTo(freeX,PT+curl);x.lineTo(freeX,PB-curl);x.stroke();}
+// spine
+x.globalAlpha=0.5;x.strokeStyle=AC;x.lineWidth=2;x.beginPath();x.moveTo(cx,PT);x.lineTo(cx,PB);x.stroke();
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

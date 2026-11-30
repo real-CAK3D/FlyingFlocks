@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sub-GHz preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">SUB-GHZ</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; SCANNING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const GX=96,GY=130,GW=268,GH=96;
+const peaks=[[0.12,0.6,'315'],[0.42,1.0,'433'],[0.70,0.55,'868'],[0.86,0.8,'915']];
+function amp(nx,T){let a=0.08+0.05*Math.sin(nx*60+T*6)+0.04*Math.sin(nx*130-T*4);
+for(const p of peaks){const d=(nx-p[0])*14;a+=p[1]*Math.exp(-d*d)*(0.85+0.15*Math.sin(T*3+p[0]*20));}return Math.min(1,a);}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+// grid
+x.strokeStyle=AC;x.globalAlpha=0.08;x.lineWidth=1;for(let i=0;i<=4;i++){const gy=GY+GH*i/4;x.beginPath();x.moveTo(GX,gy);x.lineTo(GX+GW,gy);x.stroke();}
+x.globalAlpha=0.3;x.lineWidth=1.3;x.strokeRect(GX,GY,GW,GH);
+// spectrum trace
+x.globalAlpha=0.9;x.strokeStyle=AC;x.lineWidth=2;const fill=new Path2D();x.beginPath();
+for(let i=0;i<=GW;i+=2){const nx=i/GW,a=amp(nx,T),px=GX+i,py=GY+GH-a*GH;if(i===0){x.moveTo(px,py);fill.moveTo(px,GY+GH);fill.lineTo(px,py);}else{x.lineTo(px,py);fill.lineTo(px,py);}}
+x.stroke();fill.lineTo(GX+GW,GY+GH);fill.closePath();x.globalAlpha=0.1;x.fillStyle=AC;x.fill(fill);
+// peak markers + labels
+x.textAlign='center';x.textBaseline='middle';x.font='9px ui-monospace,monospace';
+for(const p of peaks){const px=GX+p[0]*GW,py=GY+GH-amp(p[0],T)*GH;x.globalAlpha=0.6;x.fillStyle=AC;x.beginPath();x.arc(px,py,2.4,0,7);x.fill();x.globalAlpha=0.4;x.fillText(p[2],px,GY+GH+12);}
+// tuning cursor sweeping
+const sweep=(T*0.18)%1,cxp=GX+sweep*GW;const freq=(300+sweep*660);
+let onPeak=0;for(const p of peaks)if(Math.abs(sweep-p[0])<0.03)onPeak=p[1];
+x.globalAlpha=0.85;x.strokeStyle=AC;x.lineWidth=1.8;x.beginPath();x.moveTo(cxp,GY-4);x.lineTo(cxp,GY+GH+4);x.stroke();
+x.globalAlpha=0.1;x.fillStyle=AC;x.fillRect(cxp-5,GY,10,GH);
+if(onPeak>0){x.globalAlpha=(0.5+0.5*Math.sin(T*10))*0.7;x.beginPath();x.arc(cxp,GY+GH-onPeak*GH,6,0,7);x.stroke();}
+// readout
+x.globalAlpha=0.9;x.fillStyle=AC;x.font='bold 15px ui-monospace,monospace';x.textAlign='left';x.fillText(freq.toFixed(2)+' MHz',GX,GY+GH+34);
+x.globalAlpha=0.5;x.textAlign='right';x.font='10px ui-monospace,monospace';x.fillText(onPeak>0?'▲ SIGNAL':'noise floor',GX+GW,GY+GH+34);
+// faux waterfall strip
+const WY=GY+GH+46;x.globalAlpha=1;for(let r=0;r<7;r++){const yy=WY+r*5;for(let i=0;i<GW;i+=5){const nx=i/GW,a=amp(nx,T-r*0.3);x.globalAlpha=a*0.5;x.fillStyle=AC;x.fillRect(GX+i,yy,4,4);}}
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

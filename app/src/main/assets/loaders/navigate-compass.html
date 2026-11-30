@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navigate compass preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:17px;letter-spacing:3px;">NAVIGATE</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+const cx=230,cy=230,R=150,AC='#19f06a';
+let t0=performance.now();
+function frame(now){const dt=(now-t0)/1000;x.clearRect(0,0,460,460);
+// bezel
+x.strokeStyle=AC;x.globalAlpha=0.18;x.lineWidth=2;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+x.globalAlpha=0.1;x.beginPath();x.arc(cx,cy,R*0.82,0,7);x.stroke();
+// ticks
+for(let i=0;i<72;i++){const a=i*Math.PI/36,card=i%18==0,maj=i%9==0;
+const r1=R,r2=R-(card?22:maj?14:7);x.globalAlpha=card?0.8:maj?0.4:0.2;x.lineWidth=card?2.5:1;
+x.beginPath();x.moveTo(cx+Math.cos(a)*r1,cy+Math.sin(a)*r1);x.lineTo(cx+Math.cos(a)*r2,cy+Math.sin(a)*r2);x.stroke();}
+// cardinal letters
+x.fillStyle=AC;x.font='bold 20px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';
+const L=[['N',-Math.PI/2],['E',0],['S',Math.PI/2],['W',Math.PI]];
+for(const[ch,a]of L){x.globalAlpha=ch=='N'?1:0.55;x.fillText(ch,cx+Math.cos(a)*(R-38),cy+Math.sin(a)*(R-38));}
+// seeking heading: slow rotation + wobble settle
+const head=dt*0.7+Math.sin(dt*2.2)*0.18*Math.exp(-((dt%4))*0.0)+Math.sin(dt*5)*0.03;
+const ang=head-Math.PI/2;
+// needle north half (bright)
+function tri(a,len,wid,al){x.globalAlpha=al;x.fillStyle=AC;x.beginPath();
+const tx=cx+Math.cos(a)*len,ty=cy+Math.sin(a)*len;const pa=a+Math.PI/2;
+x.moveTo(tx,ty);x.lineTo(cx+Math.cos(pa)*wid,cy+Math.sin(pa)*wid);x.lineTo(cx-Math.cos(pa)*wid,cy-Math.sin(pa)*wid);x.closePath();x.fill();}
+tri(ang,R*0.74,9,0.95);
+tri(ang+Math.PI,R*0.74,9,0.35);
+// hub
+x.globalAlpha=1;x.beginPath();x.arc(cx,cy,7,0,7);x.fill();
+x.globalAlpha=0.4;x.lineWidth=1.5;x.beginPath();x.arc(cx,cy,11,0,7);x.stroke();
+// lubber line (fixed top marker)
+x.globalAlpha=0.9;x.fillStyle=AC;x.beginPath();x.moveTo(cx,cy-R-2);x.lineTo(cx-6,cy-R-14);x.lineTo(cx+6,cy-R-14);x.closePath();x.fill();
+const pc=Math.min(100,Math.round(dt*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

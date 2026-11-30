@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feathers Board preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">FEATHERS BOARD</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; INITIALIZING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const LEFT=120,BARX=168,BARW=186,TOP=120,ROWH=42,N=5;
+const rows=[];for(let i=0;i<N;i++)rows.push({base:0.4+Math.random()*0.5,amp:0.18+Math.random()*0.16,sp:0.4+Math.random()*0.5,ph:Math.random()*7,cy:TOP+i*ROWH});
+function feather(fx,fy,s,a){x.save();x.translate(fx,fy);x.rotate(-0.5);x.globalAlpha=a;x.strokeStyle=AC;x.fillStyle=AC;x.lineWidth=1.4;
+x.beginPath();x.moveTo(0,s);x.lineTo(0,-s);x.stroke();
+for(let k=-s*0.7;k<s*0.8;k+=2.2){const w=(1-Math.abs(k)/s)*s*0.55;x.beginPath();x.moveTo(0,k);x.lineTo(-w,k-w*0.5);x.moveTo(0,k);x.lineTo(w,k-w*0.5);x.stroke();}x.restore();}
+let t0=performance.now();
+function frame(now){const T=(now-t0)/1000;x.clearRect(0,0,460,460);
+rows.forEach(r=>r.val=Math.max(0.08,r.base+r.amp*Math.sin(T*r.sp+r.ph)));
+const sorted=[...rows].sort((a,b)=>b.val-a.val);
+sorted.forEach((r,rank)=>{r.ty=TOP+rank*ROWH;r.rank=rank;});
+rows.forEach(r=>{r.cy+=(r.ty-r.cy)*Math.min(1,0.14);});
+// header line
+x.globalAlpha=0.25;x.strokeStyle=AC;x.lineWidth=1;x.beginPath();x.moveTo(LEFT-10,TOP-16);x.lineTo(BARX+BARW+20,TOP-16);x.stroke();
+rows.forEach(r=>{const lead=r.rank===0;const y=r.cy;
+// rank number
+x.globalAlpha=lead?1:0.6;x.fillStyle=AC;x.font='bold 15px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';
+x.fillText((r.rank+1),LEFT,y);
+// feather
+feather(LEFT+24,y,9,lead?1:0.6);
+// bar track + fill
+x.globalAlpha=0.12;x.fillStyle=AC;x.fillRect(BARX,y-7,BARW,14);
+x.globalAlpha=lead?0.9:0.55;x.fillRect(BARX,y-7,BARW*Math.min(1,r.val),14);
+// score
+x.globalAlpha=lead?1:0.6;x.textAlign='right';x.font='12px ui-monospace,monospace';
+x.fillText((r.val*2480|0),BARX+BARW-6,y);
+if(lead){x.globalAlpha=0.5;x.strokeStyle=AC;x.lineWidth=1.5;x.strokeRect(LEFT-12,y-ROWH/2+3,BARX+BARW+26-(LEFT-12),ROWH-6);}});
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>

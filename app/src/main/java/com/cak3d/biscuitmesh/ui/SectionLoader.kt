@@ -1,5 +1,6 @@
 package com.cak3d.biscuitmesh.ui
 
+import android.webkit.WebView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -15,15 +16,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SatelliteAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -39,12 +40,111 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/**
+ * route -> bundled HTML/canvas loader asset (in app assets/loaders). When a route has one, the
+ * loader plays that bespoke animation in a WebView instead of a generic Compose [LoaderTheme].
+ * Each asset is the exact design signed off in preview, green-on-transparent.
+ */
+val LOADER_ASSETS: Map<String, String> = mapOf(
+    // Sense & Navigate
+    "radar" to "navigate-compass.html",
+    "collect" to "background-collect.html",
+    "trackers" to "trackercheck.html",
+    "watchlist" to "watchlist.html",
+    "rogueap" to "rogueap.html",
+    "targets" to "targets-bullseye.html",
+    "terrain3d" to "terrain3d.html",
+    "fingerprint" to "fingerprint.html",
+    // Live Visuals
+    "signals" to "signals.html",
+    "datacube" to "datacube.html",
+    "holotimeline" to "holotimeline.html",
+    // Sky
+    "skyar" to "skyar.html",
+    "orbit" to "orbit.html",
+    "orbitglobe" to "orbitglobe.html",
+    "visiblepasses" to "visiblepasses.html",
+    "starlink" to "starlink.html",
+    "skyconditions" to "skyconditions.html",
+    "lightmap" to "lightmap.html",
+    "vision" to "vision.html",
+    "sitesurvey" to "sitesurvey.html",
+    // Alerts & feeds
+    "alerts" to "alerts.html",
+    "spaceevents" to "spaceevents.html",
+    "weather" to "weather.html",
+    "airquality" to "airquality.html",
+    "feeds" to "livefeeds.html",
+    // Comms
+    "meshchat" to "caw.html",
+    "squawk" to "squawk.html",
+    "whisper" to "chirps.html",
+    "crew" to "flock.html",
+    // Play & Stats
+    "globalstats" to "globalstats.html",
+    "hunts" to "hunts-current.html",
+    "games" to "games.html",
+    "ledger" to "ledger.html",
+    "tripjournal" to "tripjournal.html",
+    "elevation" to "drivestats.html",
+    "store" to "store.html",
+    "passport" to "passport.html",
+    "feathersboard" to "feathersboard.html",
+    // Tools
+    "tiredash" to "tirepressure.html",
+    "remote" to "remote.html",
+    "labbench" to "labbench.html",
+    "guide" to "guide.html",
+    // Core tabs (shown via WebLoaderGate on screen entry)
+    "wifi" to "wifi.html",
+    "bluetooth" to "bluetooth.html",
+    "subghz" to "subghz.html",
+    "wardrive" to "wardrive.html",
+    "misc" to "misc.html",
+)
+
+/** A bundled HTML/canvas loader rendered full-bleed over a transparent background. */
+@Composable
+private fun AssetLoaderWeb(asset: String, modifier: Modifier = Modifier) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.useWideViewPort = false
+                settings.loadWithOverviewMode = false
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+                loadUrl("file:///android_asset/loaders/$asset")
+            }
+        },
+    )
+}
+
+/**
+ * Plays a bundled HTML loader over [content] for a short beat when a screen opens — the on-entry
+ * equivalent of the hub's [SectionLoader], for screens reached outside the hub.
+ */
+@Composable
+fun WebLoaderGate(asset: String, content: @Composable () -> Unit) {
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(1300); loading = false }
+    content()
+    if (loading) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            AssetLoaderWeb(asset, Modifier.fillMaxSize())
+        }
+    }
+}
 
 /** The distinct loader animation a selection shows while it opens. */
 enum class LoaderTheme {
@@ -69,7 +169,18 @@ fun SectionLoader(
     modifier: Modifier = Modifier,
     subtitle: String = "INITIALIZING",
     theme: LoaderTheme = LoaderTheme.NETWORK,
+    route: String? = null,
 ) {
+    // A route with a bespoke HTML loader plays that instead of a generic Compose theme. The asset
+    // carries its own title/status/counter, so render it full-bleed and skip the Compose chrome.
+    val asset = route?.let { LOADER_ASSETS[it] }
+    if (asset != null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AssetLoaderWeb(asset, Modifier.fillMaxSize())
+        }
+        return
+    }
+
     val rnd = remember(seed) { Lcg(seed) }
     val spinMs = remember(seed) { 5200 + (rnd.next() * 2600).toInt() }
 
@@ -440,13 +551,9 @@ private fun DrawScope.drawSpiral(accent: Color, spin: Float, c: Offset, r: Float
  */
 @Composable
 fun FlockedUpSplash(onDone: () -> Unit) {
-    LaunchedEffect(Unit) { delay(2200); onDone() }
+    LaunchedEffect(Unit) { delay(2600); onDone() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SectionLoader(
-            title = "FLOCKEDUP", accent = MaterialTheme.colorScheme.primary,
-            icon = Icons.Default.SatelliteAlt, seed = 73_261, subtitle = "INITIALIZING",
-            theme = LoaderTheme.NETWORK,
-        )
+        AssetLoaderWeb("crow-globe-splash.html", Modifier.fillMaxSize())
     }
 }
 

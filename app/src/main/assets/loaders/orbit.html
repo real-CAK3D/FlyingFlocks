@@ -1,0 +1,55 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbit preview</title>
+<style>html,body{margin:0;height:100%;background:transparent;display:flex;align-items:center;justify-content:center;}</style></head>
+<body>
+<div style="background:transparent;border:none;border-radius:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;">
+<canvas id="cv" width="460" height="460" style="width:320px;height:320px;"></canvas>
+<div style="font-family:ui-monospace,monospace;text-align:center;line-height:1.9;">
+<div style="color:#19f06a;font-weight:700;font-size:16px;letter-spacing:3px;">ORBIT</div>
+<div style="color:#19f06a;opacity:.6;font-size:10px;letter-spacing:4px;">&#9679; TRACKING</div>
+<div id="pc" style="color:#9fd;opacity:.4;font-size:11px;letter-spacing:2px;">LOADING 0%</div>
+</div></div>
+<script>
+const cv=document.getElementById('cv'),x=cv.getContext('2d'),AC='#19f06a';
+const FT=new URLSearchParams(location.search).get('t');
+const cx=230,cy=196;
+// orbits: semi-major a, eccentricity via b/a, tilt angle, phase, speed, dir
+const orbs=[
+ {a:70,ry:24,tilt:0.2,sp:0.9,ph:0},
+ {a:104,ry:40,tilt:-0.5,sp:0.62,ph:1.7},
+ {a:138,ry:30,tilt:0.9,sp:0.44,ph:3.1},
+ {a:150,ry:66,tilt:-1.3,sp:0.36,ph:4.6}
+];
+// background stars
+const stars=[];let s=9;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return (s>>>8)/16777216;};
+for(let i=0;i<34;i++)stars.push([40+rnd()*380,40+rnd()*300,0.4+rnd()*1.2]);
+function ellipsePt(o,ang){const ex=Math.cos(ang)*o.a,ey=Math.sin(ang)*o.ry;const c=Math.cos(o.tilt),sn=Math.sin(o.tilt);return [cx+ex*c-ey*sn,cy+ex*sn+ey*c];}
+let t0=performance.now();
+function frame(now){let T=(now-t0)/1000;if(FT!==null)T=parseFloat(FT);x.clearRect(0,0,460,460);
+// stars
+x.fillStyle=AC;for(const st of stars){x.globalAlpha=0.1+0.1*Math.sin(T*2+st[0]);x.beginPath();x.arc(st[0],st[1],st[2],0,7);x.fill();}
+// draw orbit rings (dashed, tilted ellipses)
+orbs.forEach(o=>{x.save();x.translate(cx,cy);x.rotate(o.tilt);x.globalAlpha=0.16;x.strokeStyle=AC;x.lineWidth=1.2;x.setLineDash([4,5]);x.beginPath();x.ellipse(0,0,o.a,o.ry,0,0,7);x.stroke();x.setLineDash([]);x.restore();});
+// central body: dot-globe earth
+const gr=24,spin=T*0.5;x.globalAlpha=0.3;x.strokeStyle=AC;x.lineWidth=1;x.beginPath();x.arc(cx,cy,gr,0,7);x.stroke();
+for(let i=0;i<22;i++){const yy=1-2*(i+0.5)/22,rr=Math.sqrt(Math.max(0,1-yy*yy)),th=i*2.399+spin;const X=rr*Math.cos(th),Z=rr*Math.sin(th);const f=(Z+1)/2;x.globalAlpha=0.2+0.6*f;x.fillStyle=AC;x.beginPath();x.arc(cx+X*gr,cy-yy*gr,0.7+1.2*f,0,7);x.fill();}
+x.globalAlpha=0.5;x.strokeStyle=AC;x.lineWidth=1.5;x.beginPath();x.arc(cx,cy,gr,0,7);x.stroke();
+// satellites, drawn with simple depth (behind-body dimming)
+const sats=[];orbs.forEach((o,i)=>{const ang=T*o.sp+o.ph;const[px,py]=ellipsePt(o,ang);const depth=Math.sin(ang);sats.push({px,py,depth,o,ang});});
+sats.sort((a,b)=>a.depth-b.depth);
+sats.forEach(st=>{const behind=st.depth<0&&Math.hypot(st.px-cx,st.py-cy)<st.o.a*0.8;const base=behind?0.3:0.95;
+// motion trail
+for(let k=1;k<=6;k++){const[tx,ty]=ellipsePt(st.o,st.ang-k*0.09*Math.sign(st.o.sp));x.globalAlpha=base*(1-k/6)*0.4;x.fillStyle=AC;x.beginPath();x.arc(tx,ty,1.6,0,7);x.fill();}
+// sat body
+x.globalAlpha=base;x.fillStyle=AC;x.beginPath();x.arc(st.px,st.py,3.2,0,7);x.fill();
+// solar panels
+x.globalAlpha=base*0.8;x.strokeStyle=AC;x.lineWidth=1.3;x.beginPath();x.moveTo(st.px-6,st.py);x.lineTo(st.px+6,st.py);x.stroke();
+// uplink ping toward center occasionally
+const ping=(T*0.8+st.o.ph)%1;if(ping<0.5){x.globalAlpha=base*(1-ping*2)*0.5;x.beginPath();x.arc(st.px,st.py,4+ping*10,0,7);x.strokeStyle=AC;x.lineWidth=1.2;x.stroke();}});
+// readout — count climbs + jitters as objects are discovered
+const nObj=18+Math.floor(T*11)+Math.floor(3*Math.sin(T*5.3)+3*Math.sin(T*2.1));
+x.globalAlpha=0.8;x.fillStyle=AC;x.font='bold 12px ui-monospace,monospace';x.textAlign='center';x.textBaseline='middle';x.fillText('TRACKING '+nObj+' OBJECTS',cx,cy+150);
+const pc=Math.min(100,Math.round(T*45));document.getElementById('pc').textContent='LOADING '+pc+'%';
+requestAnimationFrame(frame);}
+requestAnimationFrame(frame);
+</script></body></html>
