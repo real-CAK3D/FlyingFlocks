@@ -1,6 +1,5 @@
 package com.cak3d.biscuitmesh.ui
 
-import android.webkit.WebView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -16,6 +15,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +39,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -41,7 +47,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
@@ -112,47 +117,22 @@ val LOADER_ASSETS: Map<String, String> = mapOf(
     "misc" to "misc.html",
 )
 
-/**
- * A bundled HTML/canvas loader rendered full-bleed. The WebView is painted with the theme's own
- * background colour (opaque) rather than left transparent: a transparent, hardware-accelerated
- * WebView fails to composite on many devices and paints nothing, which blanked every loader. The
- * backdrop behind each loader is already this same colour, so an opaque fill looks identical but is
- * guaranteed to draw.
- */
-@Composable
-private fun AssetLoaderWeb(asset: String, modifier: Modifier = Modifier) {
-    val bg = MaterialTheme.colorScheme.background.toArgb()
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            WebView(ctx).apply {
-                // On some devices (seen on Android 17 / WebView 157) a hardware-layer WebView draws
-                // only its background and never composites the page — every loader went black. A
-                // software layer forces the page to rasterise into the view's own bitmap, which
-                // composites reliably; a brief loader doesn't need GPU canvas.
-                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
-                setBackgroundColor(bg)
-                settings.javaScriptEnabled = true
-                settings.useWideViewPort = false
-                settings.loadWithOverviewMode = false
-                isVerticalScrollBarEnabled = false
-                isHorizontalScrollBarEnabled = false
-                webChromeClient = object : android.webkit.WebChromeClient() {
-                    override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                        android.util.Log.d("LoaderWeb", "${m.message()} @${m.sourceId()}:${m.lineNumber()}")
-                        return true
-                    }
-                }
-                loadUrl("file:///android_asset/loaders/$asset")
-            }
-        },
-        update = { it.setBackgroundColor(bg) },
-    )
+private val LOADER_GREEN = Color(0xFF19F06A)
+
+/** Title, animation theme and core icon a core-tab gate shows while the screen opens. */
+private fun gateSpec(asset: String): Triple<String, LoaderTheme, ImageVector> = when {
+    asset.startsWith("wifi") -> Triple("WI-FI", LoaderTheme.RADAR, Icons.Filled.Wifi)
+    asset.startsWith("bluetooth") -> Triple("BLUETOOTH", LoaderTheme.RINGS, Icons.Filled.Bluetooth)
+    asset.startsWith("subghz") -> Triple("SUB-GHZ", LoaderTheme.WAVEFORM, Icons.Filled.Sensors)
+    asset.startsWith("wardrive") -> Triple("WARDRIVE", LoaderTheme.SONAR, Icons.Filled.Map)
+    asset.startsWith("misc") -> Triple("DEVICE LAB", LoaderTheme.EQUALIZER, Icons.Filled.GridView)
+    else -> Triple(asset.substringBefore('.').uppercase(), LoaderTheme.NETWORK, Icons.Filled.Hub)
 }
 
 /**
- * Plays a bundled HTML loader over [content] for a short beat when a screen opens — the on-entry
- * equivalent of the hub's [SectionLoader], for screens reached outside the hub.
+ * Plays a native [SectionLoader] over [content] for a short beat when a screen opens — the on-entry
+ * equivalent of the hub's loader, for core tabs reached outside the hub. (Was a bundled-HTML WebView;
+ * that never composited on this device, so it is drawn natively now.)
  */
 @Composable
 fun WebLoaderGate(asset: String, content: @Composable () -> Unit) {
@@ -160,8 +140,9 @@ fun WebLoaderGate(asset: String, content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { delay(1300); loading = false }
     content()
     if (loading) {
+        val (title, theme, icon) = gateSpec(asset)
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            AssetLoaderWeb(asset, Modifier.fillMaxSize())
+            SectionLoader(title = title, accent = LOADER_GREEN, icon = icon, seed = asset.hashCode(), theme = theme)
         }
     }
 }
@@ -189,17 +170,11 @@ fun SectionLoader(
     modifier: Modifier = Modifier,
     subtitle: String = "INITIALIZING",
     theme: LoaderTheme = LoaderTheme.NETWORK,
-    route: String? = null,
+    @Suppress("UNUSED_PARAMETER") route: String? = null,
 ) {
-    // A route with a bespoke HTML loader plays that instead of a generic Compose theme. The asset
-    // carries its own title/status/counter, so render it full-bleed and skip the Compose chrome.
-    val asset = route?.let { LOADER_ASSETS[it] }
-    if (asset != null) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AssetLoaderWeb(asset, Modifier.fillMaxSize())
-        }
-        return
-    }
+    // Loaders are drawn natively in Compose (below). The bundled-HTML WebView path was removed: a
+    // WebView on this device drew only its background and never composited the page, so every loader
+    // went black. Native Canvas loaders are reliable and need no WebView.
 
     val rnd = remember(seed) { Lcg(seed) }
     val spinMs = remember(seed) { 5200 + (rnd.next() * 2600).toInt() }
@@ -573,7 +548,14 @@ private fun DrawScope.drawSpiral(accent: Color, spin: Float, c: Offset, r: Float
 fun FlockedUpSplash(onDone: () -> Unit) {
     LaunchedEffect(Unit) { delay(2600); onDone() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AssetLoaderWeb("crow-globe-splash.html", Modifier.fillMaxSize())
+        SectionLoader(
+            title = "FLOCKED UP",
+            accent = LOADER_GREEN,
+            icon = Icons.Filled.TravelExplore,
+            seed = 7,
+            subtitle = "SURVEILLANCE ONLINE",
+            theme = LoaderTheme.NETWORK,
+        )
     }
 }
 
