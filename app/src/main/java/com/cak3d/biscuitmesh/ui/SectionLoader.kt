@@ -126,6 +126,11 @@ private fun AssetLoaderWeb(asset: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         factory = { ctx ->
             WebView(ctx).apply {
+                // On some devices (seen on Android 17 / WebView 157) a hardware-layer WebView draws
+                // only its background and never composites the page — every loader went black. A
+                // software layer forces the page to rasterise into the view's own bitmap, which
+                // composites reliably; a brief loader doesn't need GPU canvas.
+                setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)
                 setBackgroundColor(bg)
                 settings.javaScriptEnabled = true
                 settings.useWideViewPort = false

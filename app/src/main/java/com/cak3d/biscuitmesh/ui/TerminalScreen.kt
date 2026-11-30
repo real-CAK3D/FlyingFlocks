@@ -123,7 +123,21 @@ private val DESTS = listOf(
 // Common board console verbs offered as quick chips (free-text is still allowed).
 private val BOARD_CHIPS = listOf("status", "scanap", "scansta", "scanall", "wardrive", "stopscan", "dev:list", "caw", "reboot")
 private val APP_CHIPS = listOf("help", "dashboard", "signals", "orbitglobe", "vision", "wardrive", "settings", "clear")
-private val SHELL_CHIPS = listOf("whoami", "uname -a", "ls", "ip a", "pwd", "proot-distro list", "setup", "clear")
+private val SHELL_CHIPS = listOf("whoami", "uname -a", "ip a", "nmap -sn 192.168.1.0/24", "profiles", "proot-distro list", "setup", "clear")
+
+// Cinematic ASCII banners. Each line is pushed as its own scrollback row so it colours cleanly.
+private val FLOCKEDUP_ART = listOf(
+    "     .---.",
+    "    ( o o )   F L O C K E D   U P",
+    "     >`-'<    surveillance shell",
+    "    /     \\",
+)
+private val KALI_ART = listOf(
+    "       ___",
+    "    ,-'   `-.   K A L I   L I N U X",
+    "   (  ,-.    )  nethunter · root shell",
+    "    `-'  `--'   'exit' — careful in here",
+)
 
 private fun logTint(type: BiscuitMessage.Type): Color = when (type) {
     BiscuitMessage.Type.DATA -> T_GREEN
@@ -151,6 +165,8 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     var input by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<String?>(null) } // null == ALL (broadcast)
     var kali by remember { mutableStateOf(false) }           // SHELL: wrap commands in Kali proot
+    var lastCmd by remember { mutableStateOf("") }           // SHELL: last command, for `save <name>`
+    var lastOut by remember { mutableStateOf("") }           // SHELL: its combined output
     val history = remember { mutableStateListOf<TermLine>() }
 
     val ctx = LocalContext.current
@@ -162,15 +178,28 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     val devMap by devFlow.collectAsState()
     val liveBoards = devMap.values.filter { it.isLive }
 
-    // One-time banner.
+    fun push(text: String, tint: Color) { history += TermLine(text, tint, System.currentTimeMillis()) }
+
+    // One-time FlockedUp banner on open.
     LaunchedEffect(Unit) {
         if (history.isEmpty()) {
-            history += TermLine("FlockedUp terminal · v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME}", T_CYAN, 0)
-            history += TermLine("BOARD = mesh · APP = jump anywhere · SHELL = Termux/Kali · type 'help'", T_MUTED, 1)
+            FLOCKEDUP_ART.forEach { push(it, T_GREEN) }
+            push("v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME} · BOARD = mesh · APP = jump · SHELL = Termux/Kali", T_MUTED)
+            push("type 'help' for commands", T_MUTED)
         }
     }
 
-    fun push(text: String, tint: Color) { history += TermLine(text, tint, System.currentTimeMillis()) }
+    // Kali war-paint: drop the dragon banner the moment the user arms KALI mode.
+    var kaliBannerShown by remember { mutableStateOf(false) }
+    LaunchedEffect(kali) {
+        if (kali && !kaliBannerShown) {
+            kaliBannerShown = true
+            KALI_ART.forEach { push(it, T_CYAN) }
+        } else if (!kali && kaliBannerShown) {
+            kaliBannerShown = false
+            push("← back to Termux", T_MUTED)
+        }
+    }
 
     fun runApp(raw: String) {
         val c = raw.trim()
@@ -222,7 +251,10 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         push("  termux-reload-settings", T_MUTED)
         push("then allow this app's Termux 'RUN_COMMAND' permission when asked.", T_AMBER)
         push("for Kali:  pkg install proot-distro && proot-distro install kali", T_MUTED)
-        push("toggle TERMUX / KALI below; 'setup' reprints this.", T_MUTED)
+        push("toggle TERMUX / KALI below; 'setup' reprints this.", T_AMBER)
+        push("network profiles — group recon per network:", T_AMBER)
+        push("  run a scan (e.g. nmap), then  save <name>", T_MUTED)
+        push("  profiles · show <name> · forget <name>", T_MUTED)
     }
 
     fun runShell(raw: String) {
@@ -231,6 +263,51 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         when (c.lowercase()) {
             "clear", "cls" -> { history.clear(); return }
             "setup", "help", "?" -> { shellSetupHelp(); return }
+        }
+        // Network Profiles — local commands, no Termux needed. Group saved recon per network.
+        val lc = c.lowercase()
+        when {
+            lc == "profiles" || lc == "profile list" -> {
+                push("> $c", T_CYAN)
+                val all = NetProfiles.loadAll(ctx)
+                if (all.isEmpty()) push("no network profiles yet — run a scan, then 'save <name>'", T_MUTED)
+                else all.forEach { p -> push("  ◈ ${p.name}  ·  ${p.entries.size} saved", T_GREEN) }
+                push("  'show <name>' to view  ·  'forget <name>' to delete", T_MUTED)
+                return
+            }
+            lc.startsWith("save ") -> {
+                push("> $c", T_CYAN)
+                val name = c.substring(5).trim()
+                when {
+                    name.isEmpty() -> push("usage: save <profile-name>", T_AMBER)
+                    lastOut.isBlank() -> push("nothing to save yet — run a command first", T_AMBER)
+                    else -> {
+                        val n = NetProfiles.add(ctx, name, lastCmd, lastOut)
+                        push("✓ saved to network profile '$name'  ($n entr${if (n == 1) "y" else "ies"})", T_GREEN)
+                    }
+                }
+                return
+            }
+            lc.startsWith("show ") || lc.startsWith("open ") -> {
+                push("> $c", T_CYAN)
+                val name = c.substring(5).trim()
+                val p = NetProfiles.get(ctx, name)
+                if (p == null) { push("no profile '$name' — type 'profiles'", T_AMBER); return }
+                push("╭─ ${p.name}  ·  ${p.entries.size} entr${if (p.entries.size == 1) "y" else "ies"}", T_CYAN)
+                p.entries.forEach { e ->
+                    push("├ \$ ${e.cmd}", T_INK)
+                    e.out.trimEnd().split("\n").take(50).forEach { push("│ $it", T_GREEN) }
+                }
+                push("╰─", T_CYAN)
+                return
+            }
+            lc.startsWith("forget ") -> {
+                push("> $c", T_CYAN)
+                val name = c.substring(7).trim()
+                val gone = NetProfiles.remove(ctx, name)
+                push(if (gone) "✓ forgot '$name'" else "no profile '$name'", if (gone) T_MUTED else T_AMBER)
+                return
+            }
         }
         if (!TermuxRunner.isInstalled(ctx)) {
             push("> $c", T_CYAN)
@@ -262,6 +339,12 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             r.stdout.trimEnd().let { if (it.isNotEmpty()) it.split("\n").forEach { l -> push(l, T_GREEN) } }
             r.stderr.trimEnd().let { if (it.isNotEmpty()) it.split("\n").forEach { l -> push(l, T_AMBER) } }
             r.exit?.let { if (it != 0) push("exit $it", T_MUTED) }
+            // Remember the last run so `save <name>` can file it under a network profile.
+            val outText = (r.stdout.trimEnd() + (if (r.stderr.isNotBlank()) "\n" + r.stderr.trimEnd() else "")).trim()
+            lastCmd = c
+            lastOut = outText
+            val recon = Regex("nmap|netdiscover|arp|masscan|nbtscan|iwlist|airodump|ip +neigh").containsMatchIn(c.lowercase())
+            if (outText.isNotBlank() && recon) push("↳ 'save <name>' to file this under a network profile", T_MUTED)
         }
     }
 
