@@ -1,5 +1,8 @@
 package com.cak3d.biscuitmesh.ui
 
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +48,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -65,7 +70,7 @@ private val T_MUTED = Color(0xFF7E8C8A)
 private val T_INK = Color(0xFFE9F0EE)
 private val MONO = FontFamily.Monospace
 
-private enum class TermMode(val label: String) { BOARD("BOARD"), APP("APP") }
+private enum class TermMode(val label: String) { BOARD("BOARD"), APP("APP"), SHELL("SHELL") }
 
 /** One line in the terminal scrollback. */
 private data class TermLine(val text: String, val tint: Color, val ts: Long)
@@ -118,6 +123,7 @@ private val DESTS = listOf(
 // Common board console verbs offered as quick chips (free-text is still allowed).
 private val BOARD_CHIPS = listOf("status", "scanap", "scansta", "scanall", "wardrive", "stopscan", "dev:list", "caw", "reboot")
 private val APP_CHIPS = listOf("help", "dashboard", "signals", "orbitglobe", "vision", "wardrive", "settings", "clear")
+private val SHELL_CHIPS = listOf("whoami", "uname -a", "ls", "ip a", "pwd", "proot-distro list", "setup", "clear")
 
 private fun logTint(type: BiscuitMessage.Type): Color = when (type) {
     BiscuitMessage.Type.DATA -> T_GREEN
@@ -144,7 +150,11 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     var mode by remember { mutableStateOf(TermMode.BOARD) }
     var input by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<String?>(null) } // null == ALL (broadcast)
+    var kali by remember { mutableStateOf(false) }           // SHELL: wrap commands in Kali proot
     val history = remember { mutableStateListOf<TermLine>() }
+
+    val ctx = LocalContext.current
+    val termuxPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     val logFlow = remember(vm) { vm.log ?: MutableStateFlow(emptyList<LogEntry>()) }
     val devFlow = remember(vm) { vm.devices ?: MutableStateFlow(emptyMap<String, BiscuitDevice>()) }
@@ -156,7 +166,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     LaunchedEffect(Unit) {
         if (history.isEmpty()) {
             history += TermLine("FlockedUp terminal · v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME}", T_CYAN, 0)
-            history += TermLine("BOARD = console to the mesh · APP = jump anywhere · type 'help'", T_MUTED, 1)
+            history += TermLine("BOARD = mesh · APP = jump anywhere · SHELL = Termux/Kali · type 'help'", T_MUTED, 1)
         }
     }
 
@@ -204,15 +214,64 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         if (t == null) vm.broadcast(c) else vm.send(t, c)
     }
 
+    fun shellSetupHelp() {
+        push("SHELL runs commands in Termux on this phone (Kali via proot).", T_AMBER)
+        push("one-time Termux setup — paste in Termux:", T_AMBER)
+        push("  mkdir -p ~/.termux", T_MUTED)
+        push("  echo 'allow-external-apps=true' >> ~/.termux/termux.properties", T_MUTED)
+        push("  termux-reload-settings", T_MUTED)
+        push("then allow this app's Termux 'RUN_COMMAND' permission when asked.", T_AMBER)
+        push("for Kali:  pkg install proot-distro && proot-distro install kali", T_MUTED)
+        push("toggle TERMUX / KALI below; 'setup' reprints this.", T_MUTED)
+    }
+
+    fun runShell(raw: String) {
+        val c = raw.trim()
+        if (c.isEmpty()) return
+        when (c.lowercase()) {
+            "clear", "cls" -> { history.clear(); return }
+            "setup", "help", "?" -> { shellSetupHelp(); return }
+        }
+        if (!TermuxRunner.isInstalled(ctx)) {
+            push("> $c", T_CYAN)
+            push("Termux not installed — get it from F-Droid, then type 'setup'.", T_RED)
+            return
+        }
+        val wrapped = if (kali) "proot-distro login kali -- bash -lc ${TermuxRunner.shq(c)}" else c
+        push((if (kali) "kali" else "termux") + " \$ $c", T_CYAN)
+        TermuxRunner.run(ctx, wrapped) { r ->
+            if (r.err != 0) {
+                push("✗ ${r.errmsg ?: "Termux error ${r.err}"}", T_RED)
+                push("  if first run: type 'setup' (allow-external-apps + RUN_COMMAND).", T_MUTED)
+            }
+            r.stdout.trimEnd().let { if (it.isNotEmpty()) it.split("\n").forEach { l -> push(l, T_GREEN) } }
+            r.stderr.trimEnd().let { if (it.isNotEmpty()) it.split("\n").forEach { l -> push(l, T_AMBER) } }
+            r.exit?.let { if (it != 0) push("exit $it", T_MUTED) }
+        }
+    }
+
     fun submit() {
         val line = input
         input = ""
-        if (mode == TermMode.APP) runApp(line) else runBoard(line)
+        when (mode) {
+            TermMode.APP -> runApp(line)
+            TermMode.BOARD -> runBoard(line)
+            TermMode.SHELL -> runShell(line)
+        }
+    }
+
+    // When SHELL is opened, request the Termux RUN_COMMAND permission if we don't hold it yet.
+    LaunchedEffect(mode) {
+        if (mode == TermMode.SHELL && TermuxRunner.isInstalled(ctx) &&
+            ContextCompat.checkSelfPermission(ctx, TermuxRunner.PERMISSION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            termuxPerm.launch(TermuxRunner.PERMISSION)
+        }
     }
 
     // Combined scrollback: local history, plus (in BOARD mode) the live board log filtered by target.
     val combined = remember(history.toList(), entries, mode, target) {
-        if (mode == TermMode.APP) {
+        if (mode != TermMode.BOARD) {
             history.toList()
         } else {
             val boardLines = entries
@@ -247,7 +306,9 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                             "sent to the whole fleet (or one board when you pick a board chip); the live board " +
                             "log streams back, colour-coded. APP is a command palette for the app itself: " +
                             "type 'help', a destination name, or 'go <name>' to jump anywhere; 'clear' and " +
-                            "'version' do what they say.",
+                            "'version' do what they say. SHELL runs real commands through Termux on this " +
+                            "phone (toggle KALI to run them inside Kali via proot) — type 'setup' for the " +
+                            "one-time Termux steps.",
                     )
                 },
             )
@@ -308,6 +369,24 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                 }
             }
 
+            // SHELL target: run in plain Termux or wrap into Kali (proot).
+            if (mode == TermMode.SHELL) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TargetChip("TERMUX", !kali, T_CYAN) { kali = false }
+                    TargetChip("KALI", kali, T_GREEN) { kali = true }
+                    val ready = TermuxRunner.isInstalled(ctx)
+                    Text(
+                        if (ready) "→ runs on this phone via Termux" else "Termux not found — type 'setup'",
+                        color = if (ready) T_MUTED else T_RED, fontFamily = MONO, fontSize = 10.sp,
+                    )
+                }
+            }
+
             // Scrollback.
             LazyColumn(
                 state = listState,
@@ -326,13 +405,21 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val chips = if (mode == TermMode.BOARD) BOARD_CHIPS else APP_CHIPS
+                val chips = when (mode) {
+                    TermMode.BOARD -> BOARD_CHIPS
+                    TermMode.APP -> APP_CHIPS
+                    TermMode.SHELL -> SHELL_CHIPS
+                }
                 chips.forEach { chip ->
                     Surface(
                         color = T_INK.copy(alpha = 0.06f),
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.clickable {
-                            if (mode == TermMode.BOARD) runBoard(chip) else runApp(chip)
+                            when (mode) {
+                                TermMode.BOARD -> runBoard(chip)
+                                TermMode.APP -> runApp(chip)
+                                TermMode.SHELL -> runShell(chip)
+                            }
                         },
                     ) {
                         Text(chip, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -355,12 +442,16 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MONO),
                     placeholder = {
                         Text(
-                            if (mode == TermMode.BOARD) "command to the mesh…" else "app command or destination…",
+                            when (mode) {
+                                TermMode.BOARD -> "command to the mesh…"
+                                TermMode.APP -> "app command or destination…"
+                                TermMode.SHELL -> if (kali) "kali command → Termux…" else "shell command → Termux…"
+                            },
                             fontFamily = MONO, fontSize = 13.sp, color = T_MUTED,
                         )
                     },
                     leadingIcon = {
-                        Text(if (mode == TermMode.BOARD) "›" else ">", color = T_GREEN, fontFamily = MONO,
+                        Text(if (mode == TermMode.APP) ">" else "›", color = T_GREEN, fontFamily = MONO,
                             fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

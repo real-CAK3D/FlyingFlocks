@@ -47,6 +47,15 @@
     <!-- A plug-in USB scanner (What the Flock dongle / XIAO) is optional. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
+    <!-- Optional: drive the Terminal's SHELL mode through Termux (run commands / Kali via proot).
+         Only used when Termux is installed and the user has allowed external apps. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+
+    <!-- Android 11+ package visibility: let the app see / start Termux. -->
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
+
     <application
         android:name=".BiscuitMeshApp"
         android:allowBackup="true"
