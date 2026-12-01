@@ -33,6 +33,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.cak3d.biscuitmesh.ui.loaders.LOADER_ART_STEMS
+import com.cak3d.biscuitmesh.ui.loaders.drawLoaderArt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -235,7 +237,7 @@ fun SectionLoader(
     val artStem = remember(route) {
         route?.let { r -> LOADER_ASSETS[r]?.removeSuffix(".html") ?: r.removeSuffix(".html") }
     }
-    val hasArt = artStem != null && artStem in com.cak3d.biscuitmesh.ui.loaders.LOADER_ART_STEMS
+    val hasArt = artStem != null && artStem in LOADER_ART_STEMS
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -243,7 +245,7 @@ fun SectionLoader(
                 if (hasArt) {
                     Canvas(Modifier.size(300.dp)) {
                         val s = size.minDimension / 460f
-                        com.cak3d.biscuitmesh.ui.loaders.drawLoaderArt(artStem!!, accent, elapsed, s)
+                        drawLoaderArt(artStem!!, accent, elapsed, s)
                     }
                 } else {
                     Canvas(Modifier.size(210.dp)) {
