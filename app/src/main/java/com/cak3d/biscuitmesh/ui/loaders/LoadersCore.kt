@@ -185,8 +185,8 @@ fun DrawScope.drawLoader_flock(accent: Color, t: Float, s: Float) {
         val w = 58f * f[2]
         val px = cx + f[0] + cos(t * 2.6f + f[3]) * 2.5f
         val py = cy + gy + f[1] + sin(t * 3.3f + f[3]) * 4f
-        val flap = sin(TAU * (t * 5.5f + f[3] * 2f) / 4f)
-        drawBird(accent, px * s, py * s, w * 0.5f * s, flap, flip = true, alpha = 0.96f)
+        val fi = (t * 5.5f + f[3] * 2f).toInt().mod(4)
+        drawSprite(CROW_FLAP[fi], px * s, py * s, w * s, flip = true, alpha = 0.96f)
     }
 }
 
@@ -217,10 +217,16 @@ fun DrawScope.drawLoader_crow_globe_splash(accent: Color, t: Float, s: Float) {
             pts.add(B(cx + vx, cy + vy, vz, kotlin.math.atan2(ty - vy, tx - vx), k))
         }
         pts.sortBy { it.z }
-        for (b in pts) { val f = (b.z + 1f) / 2f; val sz = (0.42f + 0.5f * f) * 18f; val al = 0.45f + 0.55f * f; val flap = sin(spd * 5f + flapOff + b.k); drawBird(accent, b.x * s, b.y * s, sz * 0.5f * s, flap, rot = b.dir, flip = cos(b.dir) < 0, alpha = al) }
+        for (b in pts) {
+            val f = (b.z + 1f) / 2f; val al = 0.45f + 0.55f * f
+            val up = sin(spd * 5f + flapOff + b.k) > 0f
+            val im = if (up) CROW_DOWN else CROW_UP      // HTML: up ? fb(down) : fa(up)
+            val scl = (0.42f + 0.5f * f) * 0.5f
+            drawSprite(im, b.x * s, b.y * s, im.width * scl * s, rot = b.dir, flip = cos(b.dir) < 0, alpha = al)
+        }
     }
     ring(sp, 0.95f, 4, 0f, 0f)
     ring(-sp * 1.1f, -0.95f, 3, 0.6f, 2.2f)
-    val bob = sin(t * 2f) * 3f; val fl = 1f + 0.06f * sin(t * 4f)
-    drawBird(accent, cx * s, (cy - 6f + bob) * s, 60f * fl * s, abs(sin(t * 3f)) * 0.3f, flip = true, alpha = 1f)
+    val bob = sin(t * 2f) * 3f
+    drawSprite(CROW_SPREAD, cx * s, (cy - 6f + bob) * s, 120f * s, alpha = 1f)
 }

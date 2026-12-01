@@ -399,9 +399,8 @@ fun DrawScope.drawLoader_caw(accent: Color, t: Float, s: Float) {
                 topLeft = pt(beakX - rad, beakY - rad, s), size = Size(2 * rad * s, 2 * rad * s), style = Stroke(2f * s))
         }
     }
-    // crow (4-frame flapping sprite -> drawBird crow stand-in), facing right
-    val flap = sin(fi * PI.toFloat() / 2f)
-    drawBird(accent, (cx + thrust) * s, cy * s, 75f * s, flap, flip = true, alpha = 0.97f)
+    // crow (the real 4-frame flapping sprite), flipped to face right
+    drawSprite(CROW_FLAP[fi], (cx + thrust) * s, cy * s, 150f * s, flip = true, alpha = 0.97f)
 }
 
 // ============================= CHIRPS : nest with cracking + hatching eggs =============================

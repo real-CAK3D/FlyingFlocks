@@ -38,18 +38,15 @@ fun DrawScope.drawLoader_squawk(accent: Color, t: Float, s: Float) {
         floatArrayOf(0.8391f, 0.1869f), floatArrayOf(0.8625f, 0.1799f), floatArrayOf(0.9039f, 0.1799f),
         floatArrayOf(0.9664f, 0.1938f), floatArrayOf(0.9797f, 0.1903f),
     )
-    val perched = crows.map { Offset(sx0 + it[0] * sw, sy0 + it[1] * sh) }
-    // approximated scene: a power line the crows perch on
-    drawLine(accent.a(0.3f), pt(150f, 171f, s), pt(458f, 171f, s), strokeWidth = 1.4f * s)
-    for (p in perched) drawBird(accent, p.x * s, (p.y - 1f) * s, 7f * s, 0.12f * sin(t * 1.6f + p.x), flip = true, alpha = 0.55f)
-
-    // flying crow across the sky (right -> left), faces left
+    // flying crow across the sky (right -> left), faces left — the real flap sprite
     val fc = min(1f, t * 0.6f)
     if (fc < 1f) {
         val fx = 470f - fc * 540f; val fy = 96f + sin(t * 2.2f) * 5f
-        val flap = sin(t * (TAU * 6f / 4f))
-        drawBird(accent, fx * s, fy * s, 35f * s, flap, flip = true, alpha = 0.9f)
+        drawSprite(CROW_FLAP[(t * 6f).toInt().mod(4)], fx * s, fy * s, 70f * s, alpha = 0.9f)
     }
+
+    // the real traced wire scene (pole + perched crows), top-left anchored at (SX,SY)
+    drawSprite(SQUAWK_SCENE, (sx0 + sw / 2f) * s, (sy0 + sh / 2f) * s, sw * s, alpha = 0.95f)
 
     // squawk waves cycling through perched crows
     val idx = (t / 1.25f).toInt() % crows.size
