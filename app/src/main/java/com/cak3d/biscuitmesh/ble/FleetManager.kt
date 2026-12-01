@@ -237,6 +237,22 @@ class FleetManager(
         _devices.update { it.mutate(address) { d -> d.copy(health = h, lastSeenMs = System.currentTimeMillis()) } }
     }
 
+    /** Fold a `DATA:LINK` handshake response into the stored link state. The firmware emits
+     *  `DATA:LINK:ok` the instant a board links (and `need`/`bad` while it stays locked), but
+     *  nothing else updates the model until the next STATUS/HEALTH — so a board that is linked
+     *  and already taking commands could keep showing "Link required" on the fleet card. Recording
+     *  the board's own response here flips [com.cak3d.biscuitmesh.model.BiscuitDevice.needsLink]
+     *  immediately, for every screen that reads it. */
+    private fun applyLink(address: String, message: BiscuitMessage) {
+        if (message.type != BiscuitMessage.Type.DATA || message.subtype != "LINK") return
+        val link = when {
+            message.payload.startsWith("ok") -> "ok"
+            message.payload.startsWith("need") || message.payload.startsWith("bad") -> "required"
+            else -> return
+        }
+        _devices.update { it.mutate(address) { d -> d.copy(status = (d.status ?: DeviceStatus()).copy(link = link)) } }
+    }
+
     /** Show/hide a USB-attached board in the fleet registry (it has no BLE GATT connection). */
     fun setUsbBoardPresent(present: Boolean, name: String?) {
         val addr = USB_BOARD_ADDR
@@ -270,6 +286,7 @@ class FleetManager(
     override fun onMessage(address: String, message: BiscuitMessage) {
         _log.update { (it + LogEntry(address, message, System.currentTimeMillis())).takeLast(500) }
         applyHealth(address, message)
+        applyLink(address, message)
         maybeAutoRelink(address, message)
     }
 

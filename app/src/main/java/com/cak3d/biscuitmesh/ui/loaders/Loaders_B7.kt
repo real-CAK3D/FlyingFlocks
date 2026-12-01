@@ -167,8 +167,12 @@ fun DrawScope.drawLoader_trackercheck(accent: Color, t: Float, s: Float) {
         Offset(cx - 96f, cy + 96f), Offset(cx - 70f, cy + 58f), Offset(cx - 34f, cy + 40f),
         Offset(cx - 2f, cy + 8f), Offset(cx, cy),
     )
-    val cyc = (t / 3.4f) % 1f
-    val seen = 1 + floor(cyc * trail.size).toInt()
+    // Reveal one sighting roughly every ~0.22 s, then hold on the full trail. The old
+    // (t / 3.4f) % 1f cycle took ~2.7 s to expose the final dot — longer than the loader stays on
+    // screen — and then wrapped straight back to the start, so the last sighting (where the tracker
+    // catches up to "you") was never reached before the loader dismissed. Clamping instead of
+    // wrapping guarantees the whole trail, including that final dot, is reached and stays revealed.
+    val seen = (1 + floor(t / 0.22f).toInt()).coerceAtMost(trail.size)
     // path (dotted)
     dashPolyline(accent, s, 1.5f, 0.3f, 2f, 5f, trail)
     // "you" marker at start

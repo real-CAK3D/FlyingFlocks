@@ -62,11 +62,17 @@ data class BiscuitDevice(
     /** True when the board reports a link-code gate that hasn't been satisfied yet.
      *  The live DATA:HEALTH heartbeat wins over the one-shot STATUS snapshot: a board
      *  that auto-relinks (or links after the STATUS read) keeps reporting link=ok in
-     *  its heartbeat even though status.link stays stale at "required". Trust health. */
+     *  its heartbeat even though status.link stays stale at "required". Trust health —
+     *  only fall back to the stale STATUS when no heartbeat has arrived yet, so a board
+     *  that is live and not asserting the gate can never be held at "Link required" by a
+     *  one-shot snapshot taken while it was still locked.
+     *  HEALTH link tokens: "ok" linked · "wait"/"required" connected-but-locked ·
+     *  "off" no BLE session (nothing to link) · anything else from a live board = up. */
     val needsLink: Boolean get() = when (health?.link) {
-        "ok" -> false
-        "required" -> true
-        else -> status?.link == "required"   // no live heartbeat yet — fall back to STATUS
+        "ok", "off" -> false                 // linked, or BLE session down — no code to enter now
+        "required", "wait" -> true           // live heartbeat: connected but the gate is still closed
+        null -> status?.link == "required"   // no live heartbeat yet — fall back to the STATUS snapshot
+        else -> false                        // heartbeat arriving and not asserting a gate → linked
     }
 
     /** A short human status line for the card. */

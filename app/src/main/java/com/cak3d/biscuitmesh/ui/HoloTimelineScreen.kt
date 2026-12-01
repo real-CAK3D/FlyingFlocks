@@ -186,7 +186,7 @@ fun HoloTimelineScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     autoSpin = false
                                     rotY += panChange.x * 0.006f
                                     rotX = (rotX + panChange.y * 0.006f).coerceIn(0.1f, 1.45f)
-                                    zoom = (zoom * zoomChange).coerceIn(0.4f, 10f)
+                                    zoom = (zoom * zoomChange).coerceIn(0.4f, 60f)
                                 }
                             }
                             .pointerInput(Unit) {

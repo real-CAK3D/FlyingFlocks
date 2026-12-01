@@ -50,6 +50,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.filled.Palette
+import com.cak3d.biscuitmesh.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -68,6 +74,7 @@ private val T_AMBER = Color(0xFFF0B429)
 private val T_RED = Color(0xFFFF5470)
 private val T_MUTED = Color(0xFF7E8C8A)
 private val T_INK = Color(0xFFE9F0EE)
+private val AGENT_ORANGE = Color(0xFFE8822A)   // the agent-terminal crow skin accent
 private val MONO = FontFamily.Monospace
 
 private enum class TermMode(val label: String) { BOARD("BOARD"), APP("APP"), SHELL("SHELL") }
@@ -123,7 +130,10 @@ private val DESTS = listOf(
 // Common board console verbs offered as quick chips (free-text is still allowed).
 private val BOARD_CHIPS = listOf("status", "scanap", "scansta", "scanall", "wardrive", "stopscan", "dev:list", "caw", "reboot")
 private val APP_CHIPS = listOf("help", "dashboard", "signals", "orbitglobe", "vision", "wardrive", "settings", "clear")
-private val SHELL_CHIPS = listOf("netmap", "whoami", "uname -a", "ip a", "nmap -sn 192.168.1.0/24", "profiles", "proot-distro list", "setup", "clear")
+private val SHELL_CHIPS = listOf("netmap", "dnsmap", "kali-setup", "hostscan", "webcheck", "whoami", "ip a", "profiles", "setup", "clear")
+
+// Bundled Kali scripts (shipped in assets, deployed to /sdcard) runnable by name from SHELL.
+private val KALI_SCRIPTS = setOf("netmap", "kali-setup", "hostscan", "dnsmap", "webcheck")
 
 // Cinematic ASCII banners. Each line is pushed as its own scrollback row so it colours cleanly.
 private val FLOCKEDUP_ART = listOf(
@@ -132,11 +142,20 @@ private val FLOCKEDUP_ART = listOf(
     "     >`-'<    surveillance shell",
     "    /     \\",
 )
+// The authentic Kali NetHunter banner (as printed by `nethunter` on first run).
 private val KALI_ART = listOf(
-    "       ___",
-    "    ,-'   `-.   K A L I   L I N U X",
-    "   (  ,-.    )  nethunter · root shell",
-    "    `-'  `--'   'exit' — careful in here",
+    "##################################################",
+    "##                                              ##",
+    "## 88          a8P     db      88        88     ##",
+    "## 88        .88'     d88b     88        88     ##",
+    "## 88      88'       d8''8b    88        88     ##",
+    "## 88    d88        d8'  '8b   88        88     ##",
+    "## 8888'88.        d8YaaaaY8b  88        88     ##",
+    "## 88P   Y8b      d8''''''''8b 88        88     ##",
+    "## 88     '88.   d8'        '8b 88       88     ##",
+    "## 88       Y8b d8'          '8b 88888888 88    ##",
+    "##                                              ##",
+    "####  ############# NetHunter ################# ##",
 )
 
 private fun logTint(type: BiscuitMessage.Type): Color = when (type) {
@@ -167,7 +186,9 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     var kali by remember { mutableStateOf(false) }           // SHELL: wrap commands in Kali proot
     var lastCmd by remember { mutableStateOf("") }           // SHELL: last command, for `save <name>`
     var lastOut by remember { mutableStateOf("") }           // SHELL: its combined output
+    var agentSkin by rememberSaveable { mutableStateOf(false) } // AGENT crow skin vs the classic header
     val history = remember { mutableStateListOf<TermLine>() }
+    val accent = if (agentSkin) AGENT_ORANGE else T_GREEN
 
     val ctx = LocalContext.current
     val termuxPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -252,8 +273,12 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         push("then allow this app's Termux 'RUN_COMMAND' permission when asked.", T_AMBER)
         push("for Kali:  pkg install proot-distro && proot-distro install kali", T_MUTED)
         push("toggle TERMUX / KALI below; 'setup' reprints this.", T_AMBER)
-        push("map your network (KALI):  netmap  [fast|full] [subnet]", T_AMBER)
-        push("  discovers hosts, MAC/vendor, open ports & services", T_MUTED)
+        push("KALI recon scripts (run 'kali-setup' once first):", T_AMBER)
+        push("  kali-setup        update Kali + install the tools", T_MUTED)
+        push("  netmap [fast|full] [subnet]   map hosts/MAC/ports", T_MUTED)
+        push("  dnsmap [subnet]   names on the LAN (DNS/NetBIOS/mDNS)", T_MUTED)
+        push("  hostscan <ip>     deep service/version scan of one host", T_MUTED)
+        push("  webcheck <host>   HTTP headers + whatweb fingerprint", T_MUTED)
         push("network profiles — group recon per network:", T_AMBER)
         push("  run a scan (e.g. nmap), then  save <name>", T_MUTED)
         push("  profiles · show <name> · forget <name>", T_MUTED)
@@ -269,11 +294,11 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         // Network Profiles — local commands, no Termux needed. Group saved recon per network.
         val lc = c.lowercase()
         when {
-            lc == "netmap" || lc.startsWith("netmap ") -> {
-                // One-shot network recon (host discovery -> MAC/vendor -> ports/services), via the
-                // bundled script on /sdcard. Runs through the normal Kali path so its output is
-                // captured for 'save <name>'. Args: [fast|full] [subnet].
-                runShell("bash /sdcard/netmap.sh " + c.substring(6).trim())
+            lc.substringBefore(' ') in KALI_SCRIPTS -> {
+                // A bundled Kali recon/setup script (on /sdcard). Run through the normal Kali path so
+                // its output is captured for 'save <name>'. e.g. netmap [fast|full], hostscan <ip>.
+                val name = lc.substringBefore(' ')
+                runShell("bash /sdcard/$name.sh " + c.substring(name.length).trim())
                 return
             }
             lc == "profiles" || lc == "profile list" -> {
@@ -406,6 +431,9 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
+                    IconButton(onClick = { agentSkin = !agentSkin }) {
+                        Icon(Icons.Default.Palette, contentDescription = "Terminal skin", tint = accent)
+                    }
                     HelpButton(
                         "Terminal",
                         "Two modes. BOARD is a serial-style console to the mesh — type a raw command " +
@@ -422,15 +450,33 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            // Signature: a crow forged from a moving light-trail.
-            CrowTrailHeader(Modifier.fillMaxWidth().height(118.dp))
-            Text(
-                "FLOCKEDUP ⟐ TERMINAL",
-                Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                color = T_GREEN.copy(alpha = 0.8f), fontFamily = MONO, fontSize = 11.sp,
-                letterSpacing = 3.sp, fontWeight = FontWeight.Bold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+            // Signature header — the classic light-trail crow, or the AGENT crow skin (palette toggle).
+            if (agentSkin) {
+                Box(
+                    Modifier.fillMaxWidth().height(152.dp).padding(horizontal = 10.dp, vertical = 6.dp)
+                        .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painterResource(R.drawable.agent_crow), contentDescription = "Agent crow",
+                        modifier = Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit,
+                    )
+                    Text(
+                        "FLOCK ⟐ AGENT TERMINAL", Modifier.align(Alignment.TopStart).padding(10.dp),
+                        color = accent, fontFamily = MONO, fontSize = 10.sp, letterSpacing = 2.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else {
+                CrowTrailHeader(Modifier.fillMaxWidth().height(118.dp))
+                Text(
+                    "FLOCKEDUP ⟐ TERMINAL",
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    color = T_GREEN.copy(alpha = 0.8f), fontFamily = MONO, fontSize = 11.sp,
+                    letterSpacing = 3.sp, fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
 
             // Mode toggle.
             Row(
@@ -440,16 +486,16 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                 TermMode.entries.forEach { m ->
                     val on = m == mode
                     Surface(
-                        color = if (on) T_GREEN.copy(alpha = 0.18f) else Color.Transparent,
+                        color = if (on) accent.copy(alpha = 0.18f) else Color.Transparent,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
-                            .border(1.dp, (if (on) T_GREEN else T_MUTED).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                            .border(1.dp, (if (on) accent else T_MUTED).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                             .clickable { mode = m },
                     ) {
                         Text(
                             m.label,
                             Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            color = if (on) T_GREEN else T_MUTED,
+                            color = if (on) accent else T_MUTED,
                             fontFamily = MONO, fontWeight = FontWeight.Bold, fontSize = 12.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
@@ -497,12 +543,15 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             // Scrollback.
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
                 contentPadding = PaddingValues(vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 items(combined) { ln ->
-                    Text(ln.text, color = ln.tint, fontFamily = MONO, fontSize = 12.sp)
+                    // softWrap off so wide ASCII banners (the NetHunter dragon) stay intact; the column
+                    // scrolls horizontally to read long lines.
+                    Text(ln.text, color = ln.tint, fontFamily = MONO, fontSize = 12.sp, softWrap = false, maxLines = 1)
                 }
             }
 
@@ -558,19 +607,19 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                         )
                     },
                     leadingIcon = {
-                        Text(if (mode == TermMode.APP) ">" else "›", color = T_GREEN, fontFamily = MONO,
+                        Text(if (mode == TermMode.APP) ">" else "›", color = accent, fontFamily = MONO,
                             fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { submit() }, onDone = { submit() }),
                 )
                 Surface(
-                    color = T_GREEN.copy(alpha = 0.18f),
+                    color = accent.copy(alpha = 0.18f),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.size(52.dp).clickable { submit() },
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = T_GREEN,
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = accent,
                             modifier = Modifier.size(22.dp))
                     }
                 }

@@ -97,54 +97,33 @@ private fun nodePoint(layer: Int, nx: Float, nz: Float): FloatArray {
 /** Which related nodes to wire up when one is selected. */
 private enum class NeighborMode(val label: String) { VENDOR("Vendor"), LAYER("Layer"), NEARBY("Nearby"), OFF("Off") }
 
-/** How the cube lays out contacts: as a free-floating constellation, or pinned to the band faces. */
-private enum class CubeView(val label: String) { CONSTELLATION("Constellation"), LAYERS("Layers") }
-
 private const val CUBE_TAU = (2.0 * PI).toFloat()
 
 private fun fnv(s: String): Int { var h = 2166136261.toInt(); for (c in s) h = (h xor c.code) * 16777619; return h }
 
 /**
- * Constellation layout — place each contact as a free point INSIDE the cube (not on a face). Devices
- * that are alike (same vendor / same satellite constellation) share a direction so they cluster, and
- * stronger signals (physically nearer you) sit closer to the centre — so co-located, like devices
- * gather into constellations, matching the Data Cube loader's inner linked nodes.
+ * A co-location cluster — a group whose contacts appear on TWO OR MORE different layers (a device heard
+ * on both Wi-Fi and Bluetooth is one physical thing in one place). It spawns a dot in the CENTRE of the
+ * cube, wired to each of its members out on their walls; centre dots that land near each other then link
+ * up — so co-located, like devices form a constellation in the middle while the devices stay on their
+ * faces. [pos] is a 3D point near the cube centre; [members] are indices into the node list.
  */
-private fun buildConstellation(nodes: List<CubeNode>): Map<String, FloatArray> {
-    val out = HashMap<String, FloatArray>(nodes.size)
-    for (n in nodes) {
-        val gKey = if (n.group.isNotBlank()) n.group else "layer${n.layer}"
-        val gh = fnv(gKey)
-        val baseTheta = ((gh ushr 1) and 0xFFFF) / 65535f * CUBE_TAU
-        val basePhi = ((gh ushr 17) and 0xFFFF) / 65535f * PI.toFloat()
-        val ih = fnv(n.id)
-        val theta = baseTheta + (((ih ushr 1) and 0xFF) / 255f - 0.5f) * 0.9f
-        val phi = (basePhi + (((ih ushr 9) and 0xFF) / 255f - 0.5f) * 0.9f).coerceIn(0.25f, PI.toFloat() - 0.25f)
-        val rr = 0.18f + (1f - n.sig) * 0.72f          // strong signal -> centre, weak -> outer shell
-        val sinP = sin(phi)
-        out[n.id] = floatArrayOf(rr * sinP * cos(theta), rr * cos(phi), rr * sinP * sin(theta))
-    }
-    return out
-}
+private class CenterCluster(val key: String, val tint: Color, val pos: FloatArray, val members: List<Int>)
 
-/** Constellation links: wire each node to up to 4 others within range, so clusters read as constellations. */
-private fun buildConstEdges(nodes: List<CubeNode>, pos: Map<String, FloatArray>): List<Pair<Int, Int>> {
-    val out = ArrayList<Pair<Int, Int>>()
-    val seen = HashSet<Long>()
-    val thr2 = 0.52f * 0.52f
-    for (i in nodes.indices) {
-        val a = pos[nodes[i].id] ?: continue
-        var links = 0
-        for (j in nodes.indices) {
-            if (j == i) continue
-            val b = pos[nodes[j].id] ?: continue
-            val dx = a[0] - b[0]; val dy = a[1] - b[1]; val dz = a[2] - b[2]
-            if (dx * dx + dy * dy + dz * dz < thr2) {
-                val key = (minOf(i, j).toLong() shl 32) or maxOf(i, j).toLong()
-                if (seen.add(key)) out.add(i to j)
-                if (++links >= 4) break
-            }
-        }
+private fun buildCenterClusters(nodes: List<CubeNode>): List<CenterCluster> {
+    val byGroup = HashMap<String, MutableList<Int>>()
+    nodes.forEachIndexed { i, n -> if (n.group.isNotBlank()) byGroup.getOrPut(n.group) { ArrayList() }.add(i) }
+    val out = ArrayList<CenterCluster>()
+    for ((g, idxs) in byGroup) {
+        val layers = idxs.mapTo(HashSet()) { nodes[it].layer }
+        if (idxs.size < 2 || layers.size < 2) continue          // only genuine cross-band co-location
+        val gh = fnv(g)
+        val theta = ((gh ushr 1) and 0xFFFF) / 65535f * CUBE_TAU
+        val phi = (((gh ushr 17) and 0xFFFF) / 65535f).coerceIn(0.22f, 0.78f) * PI.toFloat()
+        val rr = 0.15f + ((gh ushr 5) and 0xFF) / 255f * 0.22f   // near the centre, lightly spread out
+        val sinP = sin(phi)
+        out.add(CenterCluster(g, LAYERS[nodes[idxs[0]].layer].tint,
+            floatArrayOf(rr * sinP * cos(theta), rr * cos(phi), rr * sinP * sin(theta)), idxs))
     }
     return out
 }
@@ -216,10 +195,8 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     // Nearest-neighbour edges within each layer (index pairs into [nodes]).
     val edges = remember(nodes) { buildEdges(nodes) }
-    // Constellation layout: free 3D positions + in-range links (co-located / like devices cluster).
-    val constPos = remember(nodes) { buildConstellation(nodes) }
-    val constEdges = remember(nodes, constPos) { buildConstEdges(nodes, constPos) }
-    var view by remember { mutableStateOf(CubeView.CONSTELLATION) }
+    // Co-location clusters: a device heard on >=2 bands spawns a linked dot in the cube's centre.
+    val centers = remember(nodes) { buildCenterClusters(nodes) }
 
     var rotY by remember { mutableFloatStateOf(0.6f) }
     var rotX by remember { mutableFloatStateOf(0.5f) }
@@ -263,9 +240,10 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                             "tap a node to read its name, vendor, signal, channel, when it was last seen, when " +
                             "you first saw it and how many times this session. The LINK control wires a tapped " +
                             "node to its neighbours — everything from the same vendor across all layers, or " +
-                            "everything on its own layer. VIEW switches between Constellation — like and " +
-                            "co-located devices floating as free points that cluster and link in the middle — " +
-                            "and Layers, where each band is pinned to a cube face.",
+                            "everything on its own layer. When one device is heard on more than one band " +
+                            "(Wi-Fi and Bluetooth, say) it's one thing in one place, so a bright dot forms in " +
+                            "the CENTRE wired out to each of its faces; centre dots near each other link into " +
+                            "a constellation in the middle, while the devices stay on their walls.",
                     )
                 },
             )
@@ -328,13 +306,10 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
 
                 fun proj(p: FloatArray) = project(p[0], p[1], p[2])
-                // A node's world position depends on the view: free constellation point, or band face.
-                fun worldOf(n: CubeNode): FloatArray =
-                    if (view == CubeView.CONSTELLATION) (constPos[n.id] ?: nodePoint(n.layer, n.x, n.z))
-                    else nodePoint(n.layer, n.x, n.z)
+                fun wall(n: CubeNode) = proj(nodePoint(n.layer, n.x, n.z))
 
-                // Layer planes — only in Layers view (each laid on a cube face).
-                if (view == CubeView.LAYERS) for (li in LAYERS.indices) {
+                // Layer planes — each laid on a cube face.
+                for (li in LAYERS.indices) {
                     val tint = LAYERS[li].tint
                     val p0 = proj(nodePoint(li, -0.95f, -0.95f)); val p1 = proj(nodePoint(li, 0.95f, -0.95f))
                     val p2 = proj(nodePoint(li, 0.95f, 0.95f)); val p3 = proj(nodePoint(li, -0.95f, 0.95f))
@@ -347,32 +322,51 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
                 }
 
-                // Constellation / intra-layer links.
-                val activeEdges = if (view == CubeView.CONSTELLATION) constEdges else edges
-                activeEdges.forEach { (i, j) ->
+                // Intra-layer nearest-neighbour edges (on the walls).
+                edges.forEach { (i, j) ->
                     val a = nodes[i]; val b = nodes[j]
-                    val pa = proj(worldOf(a)); val pb = proj(worldOf(b))
-                    val col = if (view == CubeView.CONSTELLATION) {
-                        if (a.group.isNotBlank() && a.group == b.group) LAYERS[a.layer].tint.copy(alpha = 0.33f)
-                        else Color(0xFF9FB4C9).copy(alpha = 0.12f)
-                    } else LAYERS[a.layer].tint.copy(alpha = 0.22f)
-                    drawLine(col, Offset(pa.first, pa.second), Offset(pb.first, pb.second), strokeWidth = 1f)
+                    val pa = wall(a); val pb = wall(b)
+                    drawLine(LAYERS[a.layer].tint.copy(alpha = 0.22f),
+                        Offset(pa.first, pa.second), Offset(pb.first, pb.second), strokeWidth = 1f)
+                }
+
+                // Co-location constellation: a centre dot per cross-band cluster, spoked out to each of
+                // its members on the walls; centre dots that land near each other link into a middle
+                // constellation. (Pulse the spokes so the live links read.)
+                val centerProj = centers.map { project(it.pos[0], it.pos[1], it.pos[2]) }
+                val spokePulse = 0.22f + 0.18f * (0.5f + 0.5f * sin(rotY * 3f))
+                centers.forEachIndexed { ci, c ->
+                    val cp = centerProj[ci]
+                    c.members.forEach { mi ->
+                        val wp = wall(nodes[mi])
+                        drawLine(c.tint.copy(alpha = spokePulse), Offset(cp.first, cp.second),
+                            Offset(wp.first, wp.second), strokeWidth = 1f)
+                    }
+                    for (cj in ci + 1 until centers.size) {
+                        val o = centers[cj]
+                        val dx = c.pos[0] - o.pos[0]; val dy = c.pos[1] - o.pos[1]; val dz = c.pos[2] - o.pos[2]
+                        if (dx * dx + dy * dy + dz * dz < 0.33f * 0.33f) {
+                            val op = centerProj[cj]
+                            drawLine(Color(0xFFD8E6E2).copy(alpha = 0.45f), Offset(cp.first, cp.second),
+                                Offset(op.first, op.second), strokeWidth = 1.3f)
+                        }
+                    }
                 }
 
                 // Nodes, painter-sorted back to front.
-                val projected = nodes.map { n -> n to proj(worldOf(n)) }
+                val projected = nodes.map { n -> n to wall(n) }
                     .sortedBy { it.second.third }
                 val sel = selected
                 val linkCol = sel?.let { LAYERS[it.layer].tint }
 
-                // Cross-layer neighbour links fan out from the selected node in its layer colour.
+                // Tapped-node neighbour links fan out brightly in its layer colour.
                 if (sel != null && linkCol != null && neighborIds.isNotEmpty()) {
                     val sp = projected.firstOrNull { it.first.id == sel.id }?.second
                     if (sp != null) {
                         projected.forEach { (n, p) ->
                             if (n.id in neighborIds) {
-                                drawLine(linkCol.copy(alpha = 0.55f), Offset(sp.first, sp.second),
-                                    Offset(p.first, p.second), strokeWidth = 1.5f)
+                                drawLine(linkCol.copy(alpha = 0.85f), Offset(sp.first, sp.second),
+                                    Offset(p.first, p.second), strokeWidth = 2f)
                             }
                         }
                     }
@@ -392,6 +386,14 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
                     hits.add(Triple(p.first, p.second, n))
                 }
+
+                // Centre co-location dots on top — sized by how many bands share the spot.
+                centers.forEachIndexed { ci, c ->
+                    val cp = centerProj[ci]
+                    val rad = 3.5f + c.members.size * 0.8f
+                    drawCircle(c.tint.copy(alpha = 0.22f), rad + 6f, Offset(cp.first, cp.second))
+                    drawCircle(Color(0xFFEFF7F4), rad, Offset(cp.first, cp.second))
+                }
             }
 
             // Layer legend / counts.
@@ -408,7 +410,8 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
             if (selected == null) {
-                Text("${nodes.size} contacts · drag to spin · tap a node",
+                val co = if (centers.isEmpty()) "" else " · ${centers.size} co-located"
+                Text("${nodes.size} contacts$co · drag to spin · tap a node",
                     color = Color(0xFF8A9896), fontFamily = MONO, fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
             }
@@ -430,29 +433,6 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                     ) {
                         Text(m.label, Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             color = if (on) Color(0xFFFFD166) else Color(0xFFBFC9C7),
-                            fontFamily = MONO, fontSize = 10.sp,
-                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
-            }
-
-            // View toggle — Constellation (free clustered points) vs Layers (pinned to band faces).
-            Row(
-                Modifier.align(Alignment.TopCenter).padding(top = 44.dp)
-                    .help("View", "Constellation floats like/co-located devices as free points inside the cube and links the clusters together; Layers pins each band to a cube face."),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("VIEW", color = Color(0xFF8A9896), fontFamily = MONO, fontSize = 9.sp)
-                CubeView.entries.forEach { v ->
-                    val on = view == v
-                    Surface(
-                        color = if (on) Color(0x3322D3EE) else Color(0x1AFFFFFF),
-                        shape = RoundedCornerShape(5.dp),
-                        modifier = Modifier.clickable { view = v; selected = null },
-                    ) {
-                        Text(v.label, Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            color = if (on) Color(0xFF22D3EE) else Color(0xFFBFC9C7),
                             fontFamily = MONO, fontSize = 10.sp,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                     }
