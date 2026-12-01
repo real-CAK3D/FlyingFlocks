@@ -2,8 +2,8 @@ package com.cak3d.biscuitmesh.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -196,6 +196,7 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     var rotY by remember { mutableFloatStateOf(0.6f) }
     var rotX by remember { mutableFloatStateOf(0.5f) }
+    var cubeZoom by remember { mutableFloatStateOf(1f) }     // pinch-to-zoom scale
     var autoSpin by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<CubeNode?>(null) }
     var neighborMode by remember { mutableStateOf(NeighborMode.VENDOR) }
@@ -252,10 +253,12 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Modifier.fillMaxSize()
                     .help("The cube", "Everything you're hearing now as a rotatable 3D diagram — Wi-Fi 2.4/5, Bluetooth, satellites & sub-GHz as stacked layers. Drag to spin; tap a glowing node for its details.")
                     .pointerInput(Unit) {
-                        detectDragGestures(onDragStart = { autoSpin = false }) { change, drag ->
-                            change.consume()
-                            rotY += drag.x * 0.006f
-                            rotX = (rotX + drag.y * 0.006f).coerceIn(-1.3f, 1.3f)
+                        // One finger spins the cube; two fingers pinch to zoom in on the layers.
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            autoSpin = false
+                            rotY += pan.x * 0.006f
+                            rotX = (rotX + pan.y * 0.006f).coerceIn(-1.3f, 1.3f)
+                            cubeZoom = (cubeZoom * zoom).coerceIn(0.6f, 4f)
                         }
                     }
                     .pointerInput(Unit) {
@@ -273,7 +276,7 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 hits.clear()
                 val cx = cos(rotX); val sx = sin(rotX)
                 val cy = cos(rotY); val sy = sin(rotY)
-                val scale = size.minDimension * 0.34f
+                val scale = size.minDimension * 0.34f * cubeZoom
                 val center = Offset(size.width / 2f, size.height * 0.46f)
 
                 fun project(x: Float, y: Float, z: Float): Triple<Float, Float, Float> {
@@ -407,7 +410,7 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             if (selected == null) {
                 val co = if (centers.isEmpty()) "" else " · ${centers.size} co-located"
-                Text("${nodes.size} contacts$co · drag to spin · tap a node",
+                Text("${nodes.size} contacts$co · drag to spin · pinch to zoom · tap a node",
                     color = Color(0xFF8A9896), fontFamily = MONO, fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
             }

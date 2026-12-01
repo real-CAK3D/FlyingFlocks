@@ -23,6 +23,9 @@ import android.hardware.SensorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -284,7 +287,6 @@ fun WardriveScreen(vm: MainViewModel, onOpenEyesight: () -> Unit = {}) {
         }
     }
     var showCameras by remember { mutableStateOf(true) }
-    var pendingDeleteCam by remember { mutableStateOf<com.cak3d.biscuitmesh.geo.Hazard?>(null) }
     var selectedCam by remember { mutableStateOf<com.cak3d.biscuitmesh.geo.Hazard?>(null) }
     var selectedSampleId by remember { mutableStateOf<String?>(null) }
     // Google-Earth-style fly-to: zoom smoothly into the selected blip/camera, then glide back.
@@ -772,58 +774,58 @@ fun WardriveScreen(vm: MainViewModel, onOpenEyesight: () -> Unit = {}) {
             OfflineMapDialog(mapView = mapView, styleLabel = mapStyle.label) { showOffline = false }
         }
 
-        pendingDeleteCam?.let { cam ->
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { pendingDeleteCam = null },
-                title = { Text("Remove this camera?") },
-                text = {
-                    Text(
-                        hazardLabel(cam.kind) + (if (cam.name.isNotBlank()) " · ${cam.name}" else "") +
-                            "\n\nIt won't be shown on the map anymore. Cameras the dongle or OpenStreetMap still report may reappear.",
-                    )
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        vm.removeHazard(cam.id); pendingDeleteCam = null
-                    }) { Text("Remove") }
-                },
-                dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { pendingDeleteCam = null }) { Text("Cancel") }
-                },
-            )
-        }
-
-        // Tap a signal blip → its full readings.
+        // Tap a signal blip → a futuristic 3D device card (tap the scrim to close).
         selectedSampleId?.let { id ->
             val s = samples[id]
-            if (s == null) { selectedSampleId = null } else {
-                SampleDetailDialog(s) { selectedSampleId = null }
+            if (s == null) selectedSampleId = null
+            else DeviceCardScrim(onClose = { selectedSampleId = null }) {
+                DeviceDetailCard(
+                    data = sampleCardData(s),
+                    onClose = { selectedSampleId = null },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
 
-        // Tap a camera → its details, with Remove offered inside.
+        // Tap a camera → the same card. No Remove button — cameras were getting deleted by accident.
         selectedCam?.let { cam ->
-            CameraDetailDialog(
-                cam = cam,
-                onRemove = { pendingDeleteCam = cam; selectedCam = null },
-                onClose = { selectedCam = null },
-            )
+            DeviceCardScrim(onClose = { selectedCam = null }) {
+                DeviceDetailCard(
+                    data = cameraCardData(cam),
+                    onClose = { selectedCam = null },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
     }
 }
 
-/** A signal blip's full readings — band, channel, strength, vendor, who saw it, when, where. */
+/** A dimming scrim behind a detail card; a tap anywhere outside the card closes it. */
 @Composable
-private fun SampleDetailDialog(s: com.cak3d.biscuitmesh.wardrive.WardriveSample, onClose: () -> Unit) {
-    val kindLabel = when (s.kind) {
-        SampleKind.AP -> "Wi-Fi access point"
-        SampleKind.STATION -> "Wi-Fi client"
-        SampleKind.BT -> "Bluetooth device"
-        SampleKind.RF -> "Sub-GHz RF signal"
+private fun DeviceCardScrim(onClose: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color(0x99000000))
+            .pointerInput(Unit) { detectTapGestures { onClose() } },
+        content = content,
+    )
+}
+
+/** Build the futuristic device card for a tapped wardrive signal. */
+private fun sampleCardData(s: com.cak3d.biscuitmesh.wardrive.WardriveSample): DeviceCardData {
+    val kind = when (s.kind) {
+        SampleKind.AP, SampleKind.STATION -> DeviceKind.WIFI
+        SampleKind.BT -> DeviceKind.BLUETOOTH
+        SampleKind.RF -> DeviceKind.RF
+    }
+    val accent = when (kind) {
+        DeviceKind.WIFI -> Color(0xFF5FD36A)
+        DeviceKind.BLUETOOTH -> Color(0xFFFF6FA5)
+        else -> Color(0xFFFF9F45)
     }
     val vendor = com.cak3d.biscuitmesh.sensors.OuiDb.vendor(s.id)
-    val band = when {
-        s.kind == SampleKind.AP || s.kind == SampleKind.STATION ->
+    val band = when (s.kind) {
+        SampleKind.AP, SampleKind.STATION ->
             (if (s.is5GHz) "5 GHz" else "2.4 GHz") + (if (s.channel > 0) " · ch ${s.channel}" else "")
         else -> null
     }
@@ -836,64 +838,49 @@ private fun SampleDetailDialog(s: com.cak3d.biscuitmesh.wardrive.WardriveSample,
     }.ifBlank { "—" }
     val lastSeen = java.text.SimpleDateFormat("MMM d · h:mm:ss a", java.util.Locale.US)
         .format(java.util.Date(s.timeMs))
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(s.label.ifBlank { s.id }, maxLines = 2) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DetailRow("Type", kindLabel)
-                DetailRow(if (s.kind == SampleKind.BT) "Address" else "MAC / BSSID", s.id)
-                if (vendor != null) DetailRow("Vendor", vendor)
-                if (band != null) DetailRow("Band", band)
-                DetailRow("Signal", "${s.rssi} dBm")
-                DetailRow("Seen by", seenBy)
-                DetailRow("Last seen", lastSeen)
-                DetailRow("Location", "%.5f, %.5f".format(s.lat, s.lon))
-            }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") }
-        },
-    )
-}
-
-/** A camera blip's details, with Remove offered as a secondary action. */
-@Composable
-private fun CameraDetailDialog(
-    cam: com.cak3d.biscuitmesh.geo.Hazard,
-    onRemove: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val src = if (cam.id.startsWith("node/")) "OpenStreetMap" else "Local / dongle"
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(hazardLabel(cam.kind) + if (cam.name.isNotBlank()) " · ${cam.name}" else "") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DetailRow("Type", hazardLabel(cam.kind))
-                if (cam.name.isNotBlank()) DetailRow("Name", cam.name)
-                DetailRow("Source", src)
-                DetailRow("Ref", cam.id)
-                DetailRow("Location", "%.5f, %.5f".format(cam.lat, cam.lon))
-            }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onClose) { Text("Close") }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onRemove) { Text("Remove") }
-        },
-    )
-}
-
-@Composable
-private fun DetailRow(k: String, v: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(k, style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            modifier = Modifier.width(92.dp))
-        Text(v, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    val kindLabel = when (s.kind) {
+        SampleKind.AP -> "Wi-Fi access point"
+        SampleKind.STATION -> "Wi-Fi client"
+        SampleKind.BT -> "Bluetooth device"
+        SampleKind.RF -> "Sub-GHz RF signal"
     }
+    val stats = buildList {
+        add("type" to kindLabel)
+        add((if (s.kind == SampleKind.BT) "address" else "bssid") to s.id)
+        if (vendor != null) add("vendor" to vendor)
+        if (band != null) add("band" to band)
+        add("signal" to "${s.rssi} dBm")
+        add("seen by" to seenBy)
+        add("last seen" to lastSeen)
+        add("location" to "%.5f, %.5f".format(s.lat, s.lon))
+    }
+    return DeviceCardData(
+        title = s.label.ifBlank { s.id },
+        subtitle = band ?: kindLabel,
+        kind = kind,
+        sig = ((s.rssi + 100f) / 70f).coerceIn(0.05f, 1f),
+        accent = accent,
+        stats = stats,
+    )
+}
+
+/** Build the futuristic device card for a tapped camera. */
+private fun cameraCardData(cam: com.cak3d.biscuitmesh.geo.Hazard): DeviceCardData {
+    val src = if (cam.id.startsWith("node/")) "OpenStreetMap" else "Local / dongle"
+    return DeviceCardData(
+        title = hazardLabel(cam.kind) + if (cam.name.isNotBlank()) " · ${cam.name}" else "",
+        subtitle = "surveillance camera",
+        kind = DeviceKind.CAMERA,
+        sig = 1f,
+        accent = Color(0xFF7DD3FC),
+        stats = buildList {
+            add("type" to hazardLabel(cam.kind))
+            if (cam.name.isNotBlank()) add("name" to cam.name)
+            add("source" to src)
+            add("ref" to cam.id)
+            add("location" to "%.5f, %.5f".format(cam.lat, cam.lon))
+        },
+    )
 }
 
 /** Tapping this pin glides the camera into it (Google-Earth style) and shows its label. */

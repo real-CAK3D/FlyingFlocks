@@ -65,6 +65,15 @@ import com.cak3d.biscuitmesh.ui.theme.LocalCustomAccent
 import com.cak3d.biscuitmesh.ui.theme.LocalNightVision
 import com.cak3d.biscuitmesh.ui.theme.NightRed
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -148,7 +157,9 @@ private val DESTS = listOf(
 // Common board console verbs offered as quick chips (free-text is still allowed).
 private val BOARD_CHIPS = listOf("status", "scanap", "scansta", "scanall", "wardrive", "stopscan", "dev:list", "caw", "reboot")
 private val APP_CHIPS = listOf("help", "dashboard", "signals", "orbitglobe", "vision", "wardrive", "settings", "clear")
-private val SHELL_CHIPS = listOf("netmap", "dnsmap", "kali-setup", "hostscan", "webcheck", "whoami", "ip a", "profiles", "setup", "clear")
+// SHELL quick chips — Termux and Kali get their own, so each view offers the right verbs.
+private val TERMUX_CHIPS = listOf("whoami", "uname -a", "ip a", "ls", "pwd", "ps", "df -h", "setup", "clear")
+private val KALI_CHIPS = listOf("kali-setup", "netmap", "dnsmap", "hostscan", "webcheck", "profiles", "whoami", "setup", "clear")
 
 // Bundled Kali scripts (shipped in assets, deployed to /sdcard) runnable by name from SHELL.
 private val KALI_SCRIPTS = setOf("netmap", "kali-setup", "hostscan", "dnsmap", "webcheck")
@@ -209,6 +220,9 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     var booting by remember { mutableStateOf(true) }   // opening splash (FlockedUp terminal image + fake script)
 
     val ctx = LocalContext.current
+    // Remember once Kali has actually run here, so the "set it up" prompt stops nagging.
+    val shellPrefs = remember { ctx.getSharedPreferences("flock_shell", android.content.Context.MODE_PRIVATE) }
+    var kaliReady by remember { mutableStateOf(shellPrefs.getBoolean("kali_ready", false)) }
     val termuxPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     val logFlow = remember(vm) { vm.log ?: MutableStateFlow(emptyList<LogEntry>()) }
@@ -224,7 +238,8 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     LaunchedEffect(kali) {
         if (kali && !kaliArmed) {
             kaliArmed = true
-            histKali += TermLine("nethunter armed — run 'kali-setup' once, 'exit' leaves Kali.", T_CYAN, System.currentTimeMillis())
+            val note = if (kaliReady) "nethunter armed — Kali ready." else "nethunter armed — run 'kali-setup' once, 'exit' leaves Kali."
+            histKali += TermLine(note, T_CYAN, System.currentTimeMillis())
         } else if (!kali && kaliArmed) kaliArmed = false
     }
 
@@ -383,6 +398,11 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             val outText = (r.stdout.trimEnd() + (if (r.stderr.isNotBlank()) "\n" + r.stderr.trimEnd() else "")).trim()
             lastCmd = c
             lastOut = outText
+            // Kali actually produced output here → it's set up; stop showing the setup prompt.
+            if (kali && r.err <= 0 && outText.isNotBlank() && !outText.contains("Kali not installed") && !kaliReady) {
+                kaliReady = true
+                shellPrefs.edit().putBoolean("kali_ready", true).apply()
+            }
             val recon = Regex("nmap|netdiscover|arp|masscan|nbtscan|iwlist|airodump|ip +neigh").containsMatchIn(c.lowercase())
             if (outText.isNotBlank() && recon) push("↳ 'save <name>' to file this under a network profile", T_MUTED)
         }
@@ -460,28 +480,33 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             // Header — each mode gets its own agent-terminal art (tinted to the accent), framed with a
             // HUD border; the palette icon flips to the classic light-trail crow as a backup.
             if (!classicHeader) {
-                val headerImg = when (mode) {
-                    TermMode.BOARD -> R.drawable.board_xiao_mono
-                    TermMode.APP -> R.drawable.app_flock_mono
-                    TermMode.SHELL -> R.drawable.agent_crow_mono
+                // Kali gets the NetHunter dragon; otherwise the mode's own agent art. No frame box —
+                // just the image tinted to the accent with HUD `+` corner ticks, like the references.
+                val shellKali = mode == TermMode.SHELL && kali
+                val headerImg = when {
+                    mode == TermMode.BOARD -> R.drawable.board_xiao_mono
+                    mode == TermMode.APP -> R.drawable.app_flock_mono
+                    shellKali -> R.drawable.kali_dragon_mono
+                    else -> R.drawable.agent_crow_mono
                 }
-                val headerLabel = when (mode) {
-                    TermMode.BOARD -> "BOARDS"
-                    TermMode.APP -> "FLYING FLOCKS"
-                    TermMode.SHELL -> "AGENT SHELL"
+                val headerLabel = when {
+                    mode == TermMode.BOARD -> "BOARDS"
+                    mode == TermMode.APP -> "FLYING FLOCKS"
+                    shellKali -> "KALI"
+                    else -> "AGENT SHELL"
                 }
                 Box(
-                    Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 10.dp, vertical = 6.dp)
-                        .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
+                    Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
                         painterResource(headerImg), contentDescription = null,
-                        modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(14.dp), contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(accent),
                     )
+                    Canvas(Modifier.matchParentSize()) { drawHudTicks(accent) }
                     Text(
-                        "FLOCK ⟐ $headerLabel", Modifier.align(Alignment.TopStart).padding(10.dp),
+                        "FLOCK ⟐ $headerLabel", Modifier.align(Alignment.TopStart).padding(2.dp),
                         color = accent, fontFamily = MONO, fontSize = 10.sp, letterSpacing = 2.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -553,7 +578,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                 // If the backend isn't present, say so and link how to get it.
                 if (!TermuxRunner.isInstalled(ctx)) {
                     InstallNotice(accent, "Termux needed for SHELL", "f-droid.org/en/packages/com.termux", ctx)
-                } else if (kali) {
+                } else if (kali && !kaliReady) {
                     InstallNotice(accent, "Kali not set up? run 'kali-setup'", "kali.org/docs/nethunter/nethunter-rootless", ctx)
                 }
             }
@@ -587,7 +612,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                 val chips = when (mode) {
                     TermMode.BOARD -> BOARD_CHIPS
                     TermMode.APP -> APP_CHIPS
-                    TermMode.SHELL -> SHELL_CHIPS
+                    TermMode.SHELL -> if (kali) KALI_CHIPS else TERMUX_CHIPS
                 }
                 chips.forEach { chip ->
                     Surface(
@@ -669,33 +694,97 @@ private fun FittedAsciiBanner(lines: List<String>, accent: Color, modifier: Modi
     }
 }
 
-/** Terminal opening splash — the FlockedUp terminal image with fake script lines typing in. */
+/**
+ * Terminal opening splash — a native spinning emblem of shimmering dots (the terminal "booting up")
+ * with startup prompts typing in keystroke-by-keystroke and a blinking cursor. No static image.
+ */
 @Composable
 private fun TerminalBootOverlay(accent: Color, onDone: () -> Unit) {
-    val lines = remember { mutableStateListOf<String>() }
+    var frameNanos by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) withFrameNanos { frameNanos = it } }
+    val t = frameNanos / 1_000_000_000f
+
+    val shown = remember { mutableStateListOf<String>() }
+    var typing by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         val seq = listOf(
-            "> booting flock agent terminal …",
-            "> mounting mesh bridge … ok",
-            "> probing termux backend …",
-            "> arming kali proot …",
-            "> loading recon toolkit … ok",
-            "> link established. welcome, agent.",
+            "booting flock agent terminal",
+            "mounting mesh bridge … ok",
+            "probing termux backend …",
+            "arming kali proot …",
+            "loading recon toolkit … ok",
+            "link established. welcome, agent.",
         )
-        for (s in seq) { lines += s; delay(240) }
-        delay(550); onDone()
+        for (s in seq) {
+            typing = ""
+            for (ch in s) { typing += ch; delay(13) }
+            shown += "> $s"
+            typing = ""
+            delay(110)
+        }
+        delay(480); onDone()
     }
+
     Box(Modifier.fillMaxSize().background(TERM_BG), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(
-                painterResource(R.drawable.terminal_loader), contentDescription = null,
-                modifier = Modifier.fillMaxWidth().padding(16.dp), contentScale = ContentScale.FillWidth,
-            )
-            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                lines.forEach { Text(it, color = accent, fontFamily = MONO, fontSize = 12.sp) }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Canvas(Modifier.size(180.dp)) { drawBootEmblem(t, accent) }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                shown.forEach {
+                    Text(it, color = accent.copy(alpha = 0.9f), fontFamily = MONO, fontSize = 12.sp)
+                }
+                if (typing.isNotEmpty()) {
+                    val blink = (t * 2f).toInt() % 2 == 0
+                    Text(
+                        "> $typing" + (if (blink) "▋" else " "),
+                        color = accent, fontFamily = MONO, fontSize = 12.sp,
+                    )
+                }
             }
         }
+    }
+}
+
+/** The boot emblem: concentric rings of shimmering dots, counter-rotating, with a scan sweep. */
+private fun DrawScope.drawBootEmblem(t: Float, accent: Color) {
+    val cx = size.width / 2f; val cy = size.height / 2f
+    val md = size.minDimension
+    for (ri in 0 until 5) {
+        val rr = md * (0.12f + ri * 0.084f)
+        val count = 10 + ri * 6
+        val spin = t * (0.5f + ri * 0.12f) * (if (ri % 2 == 0) 1f else -1f)
+        for (i in 0 until count) {
+            val a = i.toFloat() / count * (2f * PI.toFloat()) + spin
+            val x = cx + rr * cos(a); val y = cy + rr * sin(a)
+            val sh = 0.35f + 0.65f * (0.5f + 0.5f * sin(a * 3f + t * 2.4f))
+            val dot = 1.4f + sh * 2.2f
+            drawCircle(accent.copy(alpha = 0.14f * sh), dot + 2.5f, Offset(x, y))
+            drawCircle(accent.copy(alpha = sh), dot, Offset(x, y))
+        }
+    }
+    drawCircle(accent.copy(alpha = 0.18f), md * 0.08f, Offset(cx, cy))
+    drawCircle(accent, md * 0.026f, Offset(cx, cy))
+    val sa = t * 1.6f
+    drawLine(
+        accent.copy(alpha = 0.5f), Offset(cx, cy),
+        Offset(cx + md * 0.52f * cos(sa), cy + md * 0.52f * sin(sa)), strokeWidth = 1.5f,
+    )
+}
+
+/** HUD `+` corner ticks inset into a box — the terminal/reference-image frame accent. */
+private fun DrawScope.drawHudTicks(accent: Color) {
+    val arm = 9f; val inset = 4f; val col = accent.copy(alpha = 0.85f)
+    listOf(
+        Offset(inset + arm, inset + arm), Offset(size.width - inset - arm, inset + arm),
+        Offset(inset + arm, size.height - inset - arm), Offset(size.width - inset - arm, size.height - inset - arm),
+    ).forEach { c ->
+        drawLine(col, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), strokeWidth = 1.6f)
+        drawLine(col, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), strokeWidth = 1.6f)
     }
 }
 

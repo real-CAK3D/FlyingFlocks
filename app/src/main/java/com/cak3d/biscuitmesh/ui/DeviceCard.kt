@@ -41,7 +41,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** What kind of thing the card is describing — picks the wireframe drawn in the card's viewport. */
-enum class DeviceKind { WIFI, BLUETOOTH, SATELLITE, CELLULAR, RF, GENERIC }
+enum class DeviceKind { WIFI, BLUETOOTH, SATELLITE, CELLULAR, RF, CAMERA, GENERIC }
 
 /**
  * Everything the [DeviceDetailCard] needs to render one contact as a HUD/agent-terminal readout.
@@ -154,6 +154,14 @@ private fun buildGeometry(kind: DeviceKind): WireGeometry {
                 v(x, 0.28f * sin(x * 3.4f) + 0.1f * sin(x * 8f), 0f)
             }
             seg += polyline(wave)
+        }
+        DeviceKind.CAMERA -> {
+            // A Flock-style surveillance camera: a boxy head with a lens hood, on a mounting pole.
+            seg += boxEdges(-0.3f, 0.34f, 0.08f, 0.46f, -0.22f, 0.22f)    // body
+            seg += boxEdges(0.34f, 0.56f, 0.14f, 0.4f, -0.14f, 0.14f)     // lens hood (front)
+            seg += v(0f, 0.08f, 0f) to v(0f, -0.5f, 0f)                   // mounting pole
+            seg += v(-0.26f, -0.5f, 0f) to v(0.26f, -0.5f, 0f)           // base
+            dots += v(0.56f, 0.27f, 0f)                                   // lens glint
         }
         DeviceKind.GENERIC -> {
             seg += boxEdges(-0.55f, 0.55f, -0.55f, 0.55f, -0.55f, 0.55f)
@@ -283,21 +291,36 @@ private fun DrawScope.project(p: FloatArray, angY: Float, scale: Float, cx: Floa
 private fun DrawScope.drawWireframe(geo: WireGeometry, angY: Float, accent: Color) {
     val scale = size.minDimension * 0.42f
     val cx = size.width / 2f; val cy = size.height / 2f
+
+    // A faint holographic ground grid under the model, so it reads as sitting in 3D space.
+    val g = 5
+    for (i in -g..g) {
+        val f = i / g.toFloat()
+        val a0 = project(v(f, -0.62f, -1f), angY, scale, cx, cy)
+        val a1 = project(v(f, -0.62f, 1f), angY, scale, cx, cy)
+        val b0 = project(v(-1f, -0.62f, f), angY, scale, cx, cy)
+        val b1 = project(v(1f, -0.62f, f), angY, scale, cx, cy)
+        drawLine(accent.copy(alpha = 0.06f), Offset(a0.first, a0.second), Offset(a1.first, a1.second), 1f)
+        drawLine(accent.copy(alpha = 0.06f), Offset(b0.first, b0.second), Offset(b1.first, b1.second), 1f)
+    }
+
+    // Edges: a soft wide glow underlay, then a crisp line on top; nearer edges brighter.
     geo.segments.forEach { (a, b) ->
         val pa = project(a, angY, scale, cx, cy)
         val pb = project(b, angY, scale, cx, cy)
         val depth = (pa.third + pb.third) / 2f
         val alpha = (0.75f - depth * 0.3f).coerceIn(0.2f, 0.95f)
-        drawLine(
-            accent.copy(alpha = alpha), Offset(pa.first, pa.second), Offset(pb.first, pb.second),
-            strokeWidth = 1.5f,
-        )
+        drawLine(accent.copy(alpha = alpha * 0.22f), Offset(pa.first, pa.second), Offset(pb.first, pb.second), 4.5f)
+        drawLine(accent.copy(alpha = alpha), Offset(pa.first, pa.second), Offset(pb.first, pb.second), 1.6f)
     }
+
+    // Free-standing glow dots (antenna tips, beacons, lens glints) — bright white cores.
     geo.dots.forEach { p ->
         val pp = project(p, angY, scale, cx, cy)
         val c = Offset(pp.first, pp.second)
-        drawCircle(accent.copy(alpha = 0.25f), 6f, c)
-        drawCircle(accent, 2.6f, c)
+        drawCircle(accent.copy(alpha = 0.22f), 8f, c)
+        drawCircle(accent.copy(alpha = 0.5f), 4.5f, c)
+        drawCircle(Color.White.copy(alpha = 0.9f), 2.2f, c)
     }
 }
 
