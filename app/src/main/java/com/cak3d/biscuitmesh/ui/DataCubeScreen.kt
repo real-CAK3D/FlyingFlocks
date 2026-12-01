@@ -51,6 +51,7 @@ import com.cak3d.biscuitmesh.sensors.OuiDb
 import com.cak3d.biscuitmesh.sensors.PhoneScanRow
 import com.cak3d.biscuitmesh.wardrive.SampleKind
 import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -95,6 +96,58 @@ private fun nodePoint(layer: Int, nx: Float, nz: Float): FloatArray {
 
 /** Which related nodes to wire up when one is selected. */
 private enum class NeighborMode(val label: String) { VENDOR("Vendor"), LAYER("Layer"), NEARBY("Nearby"), OFF("Off") }
+
+/** How the cube lays out contacts: as a free-floating constellation, or pinned to the band faces. */
+private enum class CubeView(val label: String) { CONSTELLATION("Constellation"), LAYERS("Layers") }
+
+private const val CUBE_TAU = (2.0 * PI).toFloat()
+
+private fun fnv(s: String): Int { var h = 2166136261.toInt(); for (c in s) h = (h xor c.code) * 16777619; return h }
+
+/**
+ * Constellation layout — place each contact as a free point INSIDE the cube (not on a face). Devices
+ * that are alike (same vendor / same satellite constellation) share a direction so they cluster, and
+ * stronger signals (physically nearer you) sit closer to the centre — so co-located, like devices
+ * gather into constellations, matching the Data Cube loader's inner linked nodes.
+ */
+private fun buildConstellation(nodes: List<CubeNode>): Map<String, FloatArray> {
+    val out = HashMap<String, FloatArray>(nodes.size)
+    for (n in nodes) {
+        val gKey = if (n.group.isNotBlank()) n.group else "layer${n.layer}"
+        val gh = fnv(gKey)
+        val baseTheta = ((gh ushr 1) and 0xFFFF) / 65535f * CUBE_TAU
+        val basePhi = ((gh ushr 17) and 0xFFFF) / 65535f * PI.toFloat()
+        val ih = fnv(n.id)
+        val theta = baseTheta + (((ih ushr 1) and 0xFF) / 255f - 0.5f) * 0.9f
+        val phi = (basePhi + (((ih ushr 9) and 0xFF) / 255f - 0.5f) * 0.9f).coerceIn(0.25f, PI.toFloat() - 0.25f)
+        val rr = 0.18f + (1f - n.sig) * 0.72f          // strong signal -> centre, weak -> outer shell
+        val sinP = sin(phi)
+        out[n.id] = floatArrayOf(rr * sinP * cos(theta), rr * cos(phi), rr * sinP * sin(theta))
+    }
+    return out
+}
+
+/** Constellation links: wire each node to up to 4 others within range, so clusters read as constellations. */
+private fun buildConstEdges(nodes: List<CubeNode>, pos: Map<String, FloatArray>): List<Pair<Int, Int>> {
+    val out = ArrayList<Pair<Int, Int>>()
+    val seen = HashSet<Long>()
+    val thr2 = 0.52f * 0.52f
+    for (i in nodes.indices) {
+        val a = pos[nodes[i].id] ?: continue
+        var links = 0
+        for (j in nodes.indices) {
+            if (j == i) continue
+            val b = pos[nodes[j].id] ?: continue
+            val dx = a[0] - b[0]; val dy = a[1] - b[1]; val dz = a[2] - b[2]
+            if (dx * dx + dy * dy + dz * dz < thr2) {
+                val key = (minOf(i, j).toLong() shl 32) or maxOf(i, j).toLong()
+                if (seen.add(key)) out.add(i to j)
+                if (++links >= 4) break
+            }
+        }
+    }
+    return out
+}
 
 /** One plotted contact: layer index, position on its plane, signal 0..1, and its detail. */
 private data class CubeNode(
@@ -163,6 +216,10 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     // Nearest-neighbour edges within each layer (index pairs into [nodes]).
     val edges = remember(nodes) { buildEdges(nodes) }
+    // Constellation layout: free 3D positions + in-range links (co-located / like devices cluster).
+    val constPos = remember(nodes) { buildConstellation(nodes) }
+    val constEdges = remember(nodes, constPos) { buildConstEdges(nodes, constPos) }
+    var view by remember { mutableStateOf(CubeView.CONSTELLATION) }
 
     var rotY by remember { mutableFloatStateOf(0.6f) }
     var rotX by remember { mutableFloatStateOf(0.5f) }
@@ -206,7 +263,9 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                             "tap a node to read its name, vendor, signal, channel, when it was last seen, when " +
                             "you first saw it and how many times this session. The LINK control wires a tapped " +
                             "node to its neighbours — everything from the same vendor across all layers, or " +
-                            "everything on its own layer.",
+                            "everything on its own layer. VIEW switches between Constellation — like and " +
+                            "co-located devices floating as free points that cluster and link in the middle — " +
+                            "and Layers, where each band is pinned to a cube face.",
                     )
                 },
             )
@@ -269,9 +328,13 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
 
                 fun proj(p: FloatArray) = project(p[0], p[1], p[2])
+                // A node's world position depends on the view: free constellation point, or band face.
+                fun worldOf(n: CubeNode): FloatArray =
+                    if (view == CubeView.CONSTELLATION) (constPos[n.id] ?: nodePoint(n.layer, n.x, n.z))
+                    else nodePoint(n.layer, n.x, n.z)
 
-                // Layer planes — each laid on a cube face (top / left wall / right wall / bottom).
-                for (li in LAYERS.indices) {
+                // Layer planes — only in Layers view (each laid on a cube face).
+                if (view == CubeView.LAYERS) for (li in LAYERS.indices) {
                     val tint = LAYERS[li].tint
                     val p0 = proj(nodePoint(li, -0.95f, -0.95f)); val p1 = proj(nodePoint(li, 0.95f, -0.95f))
                     val p2 = proj(nodePoint(li, 0.95f, 0.95f)); val p3 = proj(nodePoint(li, -0.95f, 0.95f))
@@ -284,17 +347,20 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
                 }
 
-                // Intra-layer edges.
-                edges.forEach { (i, j) ->
+                // Constellation / intra-layer links.
+                val activeEdges = if (view == CubeView.CONSTELLATION) constEdges else edges
+                activeEdges.forEach { (i, j) ->
                     val a = nodes[i]; val b = nodes[j]
-                    val pa = proj(nodePoint(a.layer, a.x, a.z))
-                    val pb = proj(nodePoint(b.layer, b.x, b.z))
-                    drawLine(LAYERS[a.layer].tint.copy(alpha = 0.22f),
-                        Offset(pa.first, pa.second), Offset(pb.first, pb.second), strokeWidth = 1f)
+                    val pa = proj(worldOf(a)); val pb = proj(worldOf(b))
+                    val col = if (view == CubeView.CONSTELLATION) {
+                        if (a.group.isNotBlank() && a.group == b.group) LAYERS[a.layer].tint.copy(alpha = 0.33f)
+                        else Color(0xFF9FB4C9).copy(alpha = 0.12f)
+                    } else LAYERS[a.layer].tint.copy(alpha = 0.22f)
+                    drawLine(col, Offset(pa.first, pa.second), Offset(pb.first, pb.second), strokeWidth = 1f)
                 }
 
                 // Nodes, painter-sorted back to front.
-                val projected = nodes.map { n -> n to proj(nodePoint(n.layer, n.x, n.z)) }
+                val projected = nodes.map { n -> n to proj(worldOf(n)) }
                     .sortedBy { it.second.third }
                 val sel = selected
                 val linkCol = sel?.let { LAYERS[it.layer].tint }
@@ -364,6 +430,29 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                     ) {
                         Text(m.label, Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             color = if (on) Color(0xFFFFD166) else Color(0xFFBFC9C7),
+                            fontFamily = MONO, fontSize = 10.sp,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+
+            // View toggle — Constellation (free clustered points) vs Layers (pinned to band faces).
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 44.dp)
+                    .help("View", "Constellation floats like/co-located devices as free points inside the cube and links the clusters together; Layers pins each band to a cube face."),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("VIEW", color = Color(0xFF8A9896), fontFamily = MONO, fontSize = 9.sp)
+                CubeView.entries.forEach { v ->
+                    val on = view == v
+                    Surface(
+                        color = if (on) Color(0x3322D3EE) else Color(0x1AFFFFFF),
+                        shape = RoundedCornerShape(5.dp),
+                        modifier = Modifier.clickable { view = v; selected = null },
+                    ) {
+                        Text(v.label, Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            color = if (on) Color(0xFF22D3EE) else Color(0xFFBFC9C7),
                             fontFamily = MONO, fontSize = 10.sp,
                             fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                     }

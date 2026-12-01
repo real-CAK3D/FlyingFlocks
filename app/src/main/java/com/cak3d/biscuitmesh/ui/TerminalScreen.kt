@@ -123,7 +123,7 @@ private val DESTS = listOf(
 // Common board console verbs offered as quick chips (free-text is still allowed).
 private val BOARD_CHIPS = listOf("status", "scanap", "scansta", "scanall", "wardrive", "stopscan", "dev:list", "caw", "reboot")
 private val APP_CHIPS = listOf("help", "dashboard", "signals", "orbitglobe", "vision", "wardrive", "settings", "clear")
-private val SHELL_CHIPS = listOf("whoami", "uname -a", "ip a", "nmap -sn 192.168.1.0/24", "profiles", "proot-distro list", "setup", "clear")
+private val SHELL_CHIPS = listOf("netmap", "whoami", "uname -a", "ip a", "nmap -sn 192.168.1.0/24", "profiles", "proot-distro list", "setup", "clear")
 
 // Cinematic ASCII banners. Each line is pushed as its own scrollback row so it colours cleanly.
 private val FLOCKEDUP_ART = listOf(
@@ -252,6 +252,8 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         push("then allow this app's Termux 'RUN_COMMAND' permission when asked.", T_AMBER)
         push("for Kali:  pkg install proot-distro && proot-distro install kali", T_MUTED)
         push("toggle TERMUX / KALI below; 'setup' reprints this.", T_AMBER)
+        push("map your network (KALI):  netmap  [fast|full] [subnet]", T_AMBER)
+        push("  discovers hosts, MAC/vendor, open ports & services", T_MUTED)
         push("network profiles — group recon per network:", T_AMBER)
         push("  run a scan (e.g. nmap), then  save <name>", T_MUTED)
         push("  profiles · show <name> · forget <name>", T_MUTED)
@@ -267,6 +269,13 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         // Network Profiles — local commands, no Termux needed. Group saved recon per network.
         val lc = c.lowercase()
         when {
+            lc == "netmap" || lc.startsWith("netmap ") -> {
+                // One-shot network recon (host discovery -> MAC/vendor -> ports/services), via the
+                // bundled script on /sdcard. Runs through the normal Kali path so its output is
+                // captured for 'save <name>'. Args: [fast|full] [subnet].
+                runShell("bash /sdcard/netmap.sh " + c.substring(6).trim())
+                return
+            }
             lc == "profiles" || lc == "profile list" -> {
                 push("> $c", T_CYAN)
                 val all = NetProfiles.loadAll(ctx)
