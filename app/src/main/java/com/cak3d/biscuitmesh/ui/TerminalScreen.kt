@@ -55,7 +55,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.text.style.TextAlign
 import com.cak3d.biscuitmesh.R
+import com.cak3d.biscuitmesh.ui.theme.AppAccent
+import com.cak3d.biscuitmesh.ui.theme.LocalAppAccent
+import com.cak3d.biscuitmesh.ui.theme.LocalCustomAccent
+import com.cak3d.biscuitmesh.ui.theme.LocalNightVision
+import com.cak3d.biscuitmesh.ui.theme.NightRed
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,10 +83,19 @@ private val T_AMBER = Color(0xFFF0B429)
 private val T_RED = Color(0xFFFF5470)
 private val T_MUTED = Color(0xFF7E8C8A)
 private val T_INK = Color(0xFFE9F0EE)
-private val AGENT_ORANGE = Color(0xFFE8822A)   // the agent-terminal crow skin accent
+private val TERM_PURPLE = Color(0xFFA855F7)     // terminal / crow default accent (changeable in Settings)
 private val MONO = FontFamily.Monospace
 
-private enum class TermMode(val label: String) { BOARD("BOARD"), APP("APP"), SHELL("SHELL") }
+/** The terminal accent — the app's chosen accent, defaulting to purple (matches the loaders). */
+@Composable
+private fun termAccent(): Color = when {
+    LocalNightVision.current -> NightRed
+    LocalCustomAccent.current != null -> LocalCustomAccent.current!!
+    LocalAppAccent.current != AppAccent.GOLD -> LocalAppAccent.current.color
+    else -> TERM_PURPLE
+}
+
+private enum class TermMode(val label: String) { BOARD("BOARDS"), APP("APP"), SHELL("SHELL") }
 
 /** One line in the terminal scrollback. */
 private data class TermLine(val text: String, val tint: Color, val ts: Long)
@@ -135,14 +153,8 @@ private val SHELL_CHIPS = listOf("netmap", "dnsmap", "kali-setup", "hostscan", "
 // Bundled Kali scripts (shipped in assets, deployed to /sdcard) runnable by name from SHELL.
 private val KALI_SCRIPTS = setOf("netmap", "kali-setup", "hostscan", "dnsmap", "webcheck")
 
-// Cinematic ASCII banners. Each line is pushed as its own scrollback row so it colours cleanly.
-private val FLOCKEDUP_ART = listOf(
-    "     .---.",
-    "    ( o o )   F L O C K E D   U P",
-    "     >`-'<    surveillance shell",
-    "    /     \\",
-)
-// The authentic Kali NetHunter banner (as printed by `nethunter` on first run).
+// The authentic Kali NetHunter banner (as printed by `nethunter` on first run). Shown as a
+// width-fitted header in the KALI view (not pushed as scrollback), so it stretches to the screen.
 private val KALI_ART = listOf(
     "##################################################",
     "##                                              ##",
@@ -186,9 +198,15 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     var kali by remember { mutableStateOf(false) }           // SHELL: wrap commands in Kali proot
     var lastCmd by remember { mutableStateOf("") }           // SHELL: last command, for `save <name>`
     var lastOut by remember { mutableStateOf("") }           // SHELL: its combined output
-    var agentSkin by rememberSaveable { mutableStateOf(false) } // AGENT crow skin vs the classic header
-    val history = remember { mutableStateListOf<TermLine>() }
-    val accent = if (agentSkin) AGENT_ORANGE else T_GREEN
+    var classicHeader by rememberSaveable { mutableStateOf(false) } // palette: mode-image header vs classic crow-trail
+    // Each view keeps its OWN scrollback so BOARDS / APP / TERMUX / KALI never bleed into each other.
+    val histBoard = remember { mutableStateListOf<TermLine>() }
+    val histApp = remember { mutableStateListOf<TermLine>() }
+    val histTermux = remember { mutableStateListOf<TermLine>() }
+    val histKali = remember { mutableStateListOf<TermLine>() }
+    val active = when { mode == TermMode.BOARD -> histBoard; mode == TermMode.APP -> histApp; kali -> histKali; else -> histTermux }
+    val accent = termAccent()
+    var booting by remember { mutableStateOf(true) }   // opening splash (FlockedUp terminal image + fake script)
 
     val ctx = LocalContext.current
     val termuxPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -199,27 +217,15 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
     val devMap by devFlow.collectAsState()
     val liveBoards = devMap.values.filter { it.isLive }
 
-    fun push(text: String, tint: Color) { history += TermLine(text, tint, System.currentTimeMillis()) }
+    fun push(text: String, tint: Color) { active += TermLine(text, tint, System.currentTimeMillis()) }
 
-    // One-time FlockedUp banner on open.
-    LaunchedEffect(Unit) {
-        if (history.isEmpty()) {
-            FLOCKEDUP_ART.forEach { push(it, T_GREEN) }
-            push("v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME} · BOARD = mesh · APP = jump · SHELL = Termux/Kali", T_MUTED)
-            push("type 'help' for commands", T_MUTED)
-        }
-    }
-
-    // Kali war-paint: drop the dragon banner the moment the user arms KALI mode.
-    var kaliBannerShown by remember { mutableStateOf(false) }
+    // Arming KALI drops a short note into the KALI view only (the NetHunter dragon is a fitted header).
+    var kaliArmed by remember { mutableStateOf(false) }
     LaunchedEffect(kali) {
-        if (kali && !kaliBannerShown) {
-            kaliBannerShown = true
-            KALI_ART.forEach { push(it, T_CYAN) }
-        } else if (!kali && kaliBannerShown) {
-            kaliBannerShown = false
-            push("← back to Termux", T_MUTED)
-        }
+        if (kali && !kaliArmed) {
+            kaliArmed = true
+            histKali += TermLine("nethunter armed — run 'kali-setup' once, 'exit' leaves Kali.", T_CYAN, System.currentTimeMillis())
+        } else if (!kali && kaliArmed) kaliArmed = false
     }
 
     fun runApp(raw: String) {
@@ -236,7 +242,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     push("  " + row.joinToString("  ·  ") { it.key }, T_MUTED)
                 }
             }
-            lower == "clear" || lower == "cls" -> history.clear()
+            lower == "clear" || lower == "cls" -> active.clear()
             lower == "version" || lower == "ver" || lower == "about" ->
                 push("FlockedUp v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME}", T_GREEN)
             lower == "board" -> { mode = TermMode.BOARD; push("switched to BOARD console", T_GREEN) }
@@ -288,7 +294,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         val c = raw.trim()
         if (c.isEmpty()) return
         when (c.lowercase()) {
-            "clear", "cls" -> { history.clear(); return }
+            "clear", "cls" -> { active.clear(); return }
             "setup", "help", "?" -> { shellSetupHelp(); return }
         }
         // Network Profiles — local commands, no Termux needed. Group saved recon per network.
@@ -401,10 +407,10 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
         }
     }
 
-    // Combined scrollback: local history, plus (in BOARD mode) the live board log filtered by target.
-    val combined = remember(history.toList(), entries, mode, target) {
+    // Each view shows only ITS OWN scrollback; BOARDS additionally merges the live board log.
+    val combined = remember(active.toList(), entries, mode, kali, target) {
         if (mode != TermMode.BOARD) {
-            history.toList()
+            active.toList()
         } else {
             val boardLines = entries
                 .filter { target == null || it.address == target }
@@ -413,7 +419,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     val body = if (m.payload.isBlank()) "${m.type}:${m.subtype}" else "${m.type}:${m.subtype} ${m.payload}"
                     TermLine("${vm.nameFor(e.address)}  $body", logTint(m.type), e.timeMs)
                 }
-            (history.toList() + boardLines).sortedBy { it.ts }.takeLast(400)
+            (active.toList() + boardLines).sortedBy { it.ts }.takeLast(400)
         }
     }
 
@@ -431,8 +437,8 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 },
                 actions = {
-                    IconButton(onClick = { agentSkin = !agentSkin }) {
-                        Icon(Icons.Default.Palette, contentDescription = "Terminal skin", tint = accent)
+                    IconButton(onClick = { classicHeader = !classicHeader }) {
+                        Icon(Icons.Default.Palette, contentDescription = "Terminal header", tint = accent)
                     }
                     HelpButton(
                         "Terminal",
@@ -449,33 +455,39 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             )
         },
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
-            // Signature header — the classic light-trail crow, or the AGENT crow skin (palette toggle).
-            if (agentSkin) {
+        Box(Modifier.fillMaxSize().padding(pad)) {
+        Column(Modifier.fillMaxSize()) {
+            // Header — each mode gets its own agent-terminal art (tinted to the accent), framed with a
+            // HUD border; the palette icon flips to the classic light-trail crow as a backup.
+            if (!classicHeader) {
+                val headerImg = when (mode) {
+                    TermMode.BOARD -> R.drawable.board_xiao_mono
+                    TermMode.APP -> R.drawable.app_flock_mono
+                    TermMode.SHELL -> R.drawable.agent_crow_mono
+                }
+                val headerLabel = when (mode) {
+                    TermMode.BOARD -> "BOARDS"
+                    TermMode.APP -> "FLYING FLOCKS"
+                    TermMode.SHELL -> "AGENT SHELL"
+                }
                 Box(
-                    Modifier.fillMaxWidth().height(152.dp).padding(horizontal = 10.dp, vertical = 6.dp)
-                        .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp)),
+                    Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 10.dp, vertical = 6.dp)
+                        .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
-                        painterResource(R.drawable.agent_crow), contentDescription = "Agent crow",
-                        modifier = Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit,
+                        painterResource(headerImg), contentDescription = null,
+                        modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(accent),
                     )
                     Text(
-                        "FLOCK ⟐ AGENT TERMINAL", Modifier.align(Alignment.TopStart).padding(10.dp),
+                        "FLOCK ⟐ $headerLabel", Modifier.align(Alignment.TopStart).padding(10.dp),
                         color = accent, fontFamily = MONO, fontSize = 10.sp, letterSpacing = 2.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
             } else {
-                CrowTrailHeader(Modifier.fillMaxWidth().height(118.dp))
-                Text(
-                    "FLOCKEDUP ⟐ TERMINAL",
-                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    color = T_GREEN.copy(alpha = 0.8f), fontFamily = MONO, fontSize = 11.sp,
-                    letterSpacing = 3.sp, fontWeight = FontWeight.Bold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                CrowTrailHeader(Modifier.fillMaxWidth().height(110.dp))
             }
 
             // Mode toggle.
@@ -531,13 +543,24 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TargetChip("TERMUX", !kali, T_CYAN) { kali = false }
-                    TargetChip("KALI", kali, T_GREEN) { kali = true }
+                    TargetChip("KALI", kali, accent) { kali = true }
                     val ready = TermuxRunner.isInstalled(ctx)
                     Text(
-                        if (ready) "→ runs on this phone via Termux" else "Termux not found — type 'setup'",
+                        if (ready) "→ runs on this phone via Termux" else "Termux not installed",
                         color = if (ready) T_MUTED else T_RED, fontFamily = MONO, fontSize = 10.sp,
                     )
                 }
+                // If the backend isn't present, say so and link how to get it.
+                if (!TermuxRunner.isInstalled(ctx)) {
+                    InstallNotice(accent, "Termux needed for SHELL", "f-droid.org/en/packages/com.termux", ctx)
+                } else if (kali) {
+                    InstallNotice(accent, "Kali not set up? run 'kali-setup'", "kali.org/docs/nethunter/nethunter-rootless", ctx)
+                }
+            }
+
+            // KALI armed: the NetHunter dragon as a header stretched to fill the width.
+            if (mode == TermMode.SHELL && kali) {
+                FittedAsciiBanner(KALI_ART, T_CYAN, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp))
             }
 
             // Scrollback.
@@ -625,6 +648,73 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
                 }
             }
         }
+            // Opening splash: the FlockedUp terminal image + fake script, then reveal.
+            if (booting) TerminalBootOverlay(accent) { booting = false }
+        }
+    }
+}
+
+/** A monospace ASCII banner scaled so its widest line fills the available width. */
+@Composable
+private fun FittedAsciiBanner(lines: List<String>, accent: Color, modifier: Modifier = Modifier) {
+    val maxLen = (lines.maxOfOrNull { it.length } ?: 1).coerceAtLeast(1)
+    BoxWithConstraints(modifier) {
+        val fontSp = (maxWidth.value / (maxLen * 0.62f)).coerceIn(5f, 15f)
+        Column {
+            lines.forEach { ln ->
+                Text(ln, color = accent, fontFamily = MONO, fontSize = fontSp.sp,
+                    softWrap = false, maxLines = 1, lineHeight = (fontSp * 1.08f).sp)
+            }
+        }
+    }
+}
+
+/** Terminal opening splash — the FlockedUp terminal image with fake script lines typing in. */
+@Composable
+private fun TerminalBootOverlay(accent: Color, onDone: () -> Unit) {
+    val lines = remember { mutableStateListOf<String>() }
+    LaunchedEffect(Unit) {
+        val seq = listOf(
+            "> booting flock agent terminal …",
+            "> mounting mesh bridge … ok",
+            "> probing termux backend …",
+            "> arming kali proot …",
+            "> loading recon toolkit … ok",
+            "> link established. welcome, agent.",
+        )
+        for (s in seq) { lines += s; delay(240) }
+        delay(550); onDone()
+    }
+    Box(Modifier.fillMaxSize().background(TERM_BG), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painterResource(R.drawable.terminal_loader), contentDescription = null,
+                modifier = Modifier.fillMaxWidth().padding(16.dp), contentScale = ContentScale.FillWidth,
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                lines.forEach { Text(it, color = accent, fontFamily = MONO, fontSize = 12.sp) }
+            }
+        }
+    }
+}
+
+/** A tappable "tool not installed → here's how to get it" notice with a link. */
+@Composable
+private fun InstallNotice(accent: Color, title: String, url: String, ctx: android.content.Context) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).clickable {
+            runCatching {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://$url")))
+            }
+        },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("⚠ $title", color = T_AMBER, fontFamily = MONO, fontSize = 11.sp)
+        Text("get it ↗ $url", color = accent, fontFamily = MONO, fontSize = 11.sp,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline, maxLines = 1)
     }
 }
 

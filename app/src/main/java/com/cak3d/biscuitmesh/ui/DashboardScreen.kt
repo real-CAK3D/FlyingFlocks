@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import com.cak3d.biscuitmesh.sensors.PhoneScanRow
 import com.cak3d.biscuitmesh.wardrive.SampleKind
 import com.cak3d.biscuitmesh.wardrive.WardriveSample
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -136,6 +138,7 @@ fun DashboardScreen(vm: MainViewModel, onBack: () -> Unit) {
 private fun DashboardPager(vm: MainViewModel, modifier: Modifier) {
     val titles = listOf("FLEET", "SIGNAL", "BANDS")
     val pager = rememberPagerState(pageCount = { titles.size })
+    val scope = rememberCoroutineScope()
     Column(modifier) {
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
             when (page) {
@@ -147,19 +150,13 @@ private fun DashboardPager(vm: MainViewModel, modifier: Modifier) {
                 else -> DashBandsPage(vm)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically) {
-            titles.forEachIndexed { i, label ->
-                if (i == pager.currentPage) {
-                    Text(label, fontFamily = FontFamily.Monospace, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp))
-                } else {
-                    Box(Modifier.padding(horizontal = 4.dp).size(6.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)))
-                }
-            }
-        }
+        DotTabs(
+            labels = titles,
+            selected = pager.currentPage,
+            accent = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+            onSelect = { scope.launch { pager.animateScrollToPage(it) } },
+        )
     }
 }
 

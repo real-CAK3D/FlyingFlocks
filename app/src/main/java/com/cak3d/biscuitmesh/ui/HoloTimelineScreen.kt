@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
@@ -22,7 +21,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -59,7 +57,7 @@ private data class HoloPt(
     val nx: Float, val nz: Float,
     val todMs: Long, val timeMs: Long,
     val type: String, val label: String, val id: String, val channel: Int,
-    val drive: Int,
+    val drive: Int, val rssi: Int = 0,
 )
 
 private data class DriveMeta(val index: Int, val startMs: Long, val label: String)
@@ -98,6 +96,23 @@ private fun hhmm(todMs: Long): String {
 
 private fun stamp(timeMs: Long): String =
     java.text.SimpleDateFormat("EEE MMM d · h:mm:ss a", java.util.Locale.US).format(java.util.Date(timeMs))
+
+/** Map a capture's type string to the detail card's wireframe kind. */
+private fun holoKind(type: String): DeviceKind {
+    val t = type.uppercase()
+    return when {
+        t.contains("BLE") || t.contains("BT") || t.contains("BLUE") -> DeviceKind.BLUETOOTH
+        t.contains("WIFI") || t.contains("WLAN") || t.contains("AP") -> DeviceKind.WIFI
+        t.contains("CELL") || t.contains("LTE") || t.contains("GSM") || t.contains("NR") || t.contains("5G") -> DeviceKind.CELLULAR
+        t.contains("SAT") || t.contains("GNSS") || t.contains("GPS") -> DeviceKind.SATELLITE
+        t.contains("RF") || t.contains("SUB") -> DeviceKind.RF
+        else -> DeviceKind.GENERIC
+    }
+}
+
+/** Normalise a dBm reading to 0..1 for the card's signal gauge (0 dBm = unknown → mid). */
+private fun holoSig(rssi: Int): Float =
+    if (rssi == 0) 0.5f else ((rssi + 100f) / 70f).coerceIn(0.05f, 1f)
 
 /**
  * Holo-Timeline — a Star Wars–style holographic table of everywhere you've driven and everything you
@@ -307,19 +322,27 @@ fun HoloTimelineScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Box(Modifier.weight(1f))
 
                         selected?.let { s ->
-                            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                                shape = RoundedCornerShape(12.dp), tonalElevation = 4.dp,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(s.label.ifBlank { s.id.ifBlank { s.type } }, fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp, color = HOLO_HUES[s.drive % HOLO_HUES.size])
-                                    Text("${s.type}${if (s.channel > 0) " · ch ${s.channel}" else ""} · drive #${s.drive + 1}",
-                                        fontFamily = FontFamily.Monospace, fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-                                    Text(stamp(s.timeMs), fontFamily = FontFamily.Monospace, fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                                }
+                            val stats = buildList {
+                                add("type" to s.type)
+                                if (s.channel > 0) add("channel" to s.channel.toString())
+                                if (s.rssi != 0) add("signal" to "${s.rssi} dBm")
+                                add("drive" to "#${s.drive + 1}")
+                                add("time of day" to hhmm(s.todMs))
+                                add("seen" to stamp(s.timeMs))
+                                if (s.id.isNotBlank()) add("id" to s.id)
                             }
+                            DeviceDetailCard(
+                                data = DeviceCardData(
+                                    title = s.label.ifBlank { s.id.ifBlank { s.type } },
+                                    subtitle = "${s.type}${if (s.channel > 0) " · ch ${s.channel}" else ""} · drive #${s.drive + 1}",
+                                    kind = holoKind(s.type),
+                                    sig = holoSig(s.rssi),
+                                    accent = HOLO_HUES[s.drive % HOLO_HUES.size],
+                                    stats = stats,
+                                ),
+                                onClose = { selected = null },
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
                         }
 
                         Slider(value = cutoff, onValueChange = { cutoff = it; playing = false },
@@ -364,7 +387,7 @@ private fun buildHolo(byDrive: List<Pair<String, List<GeoPt>>>): HoloData {
                 nz = (north(p) / maxExtent).toFloat(),
                 todMs = todOf(p.timeMs), timeMs = p.timeMs,
                 type = p.type.ifBlank { "WIFI" }, label = p.label, id = p.id, channel = p.channel,
-                drive = di,
+                drive = di, rssi = p.rssi,
             ))
         }
     }

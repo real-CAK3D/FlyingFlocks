@@ -1,7 +1,6 @@
 package com.cak3d.biscuitmesh.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,12 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -440,48 +436,33 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             selected?.let { n ->
-                NodeCard(n, if (neighborIds.isNotEmpty()) neighborIds.size else null,
-                    neighborMode, Modifier.align(Alignment.BottomCenter))
+                val linkStat = if (neighborMode != NeighborMode.OFF && neighborIds.isNotEmpty())
+                    listOf("linked" to "${neighborIds.size} by ${neighborMode.label.lowercase()}") else emptyList()
+                DeviceDetailCard(
+                    data = DeviceCardData(
+                        title = n.label,
+                        subtitle = if (n.sub.isBlank()) LAYERS[n.layer].name else "${LAYERS[n.layer].name} · ${n.sub}",
+                        kind = kindForLayer(n.layer),
+                        sig = n.sig,
+                        accent = LAYERS[n.layer].tint,
+                        stats = linkStat + n.detail,
+                    ),
+                    onClose = { selected = null },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
     }
 }
 
-@Composable
-private fun NodeCard(n: CubeNode, neighborCount: Int?, mode: NeighborMode, modifier: Modifier) {
-    val tint = LAYERS[n.layer].tint
-    Card(
-        modifier = modifier.fillMaxWidth().padding(12.dp)
-            .border(1.5.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(n.label, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = tint)
-                Text(LAYERS[n.layer].name, fontFamily = MONO, fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-            }
-            if (n.sub.isNotBlank()) Text(n.sub, fontFamily = MONO, fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
-            if (mode != NeighborMode.OFF && neighborCount != null && neighborCount > 0) {
-                Text("↔ $neighborCount linked by ${mode.label.lowercase()}", fontFamily = MONO, fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, color = tint)
-            }
-            n.detail.forEach { (k, v) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(k, fontFamily = MONO, fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                    Text(v, fontFamily = MONO, fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
-                }
-            }
-            Text("tap empty space to close", fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                modifier = Modifier.padding(top = 2.dp))
-        }
-    }
+/** Map a cube layer index to the wireframe kind the detail card should draw. */
+private fun kindForLayer(layer: Int): DeviceKind = when (layer) {
+    0, 1 -> DeviceKind.WIFI          // Wi-Fi 2.4 / 5-6
+    2 -> DeviceKind.BLUETOOTH
+    3 -> DeviceKind.SATELLITE
+    4 -> DeviceKind.CELLULAR
+    5 -> DeviceKind.RF               // Sub-GHz
+    else -> DeviceKind.GENERIC
 }
 
 /** One contact's session history: when first/last seen and how many scan cycles it appeared in. */

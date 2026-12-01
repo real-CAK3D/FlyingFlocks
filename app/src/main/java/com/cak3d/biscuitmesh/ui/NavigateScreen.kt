@@ -189,19 +189,12 @@ private fun ModeSwitcher(mode: NavMode, onPick: (NavMode) -> Unit) {
         IconButton(onClick = { onPick(modes[(mode.ordinal - 1 + modes.size) % modes.size]) }) {
             Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", modifier = Modifier.padding(0.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            modes.forEach { m ->
-                Text(
-                    m.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = if (m == mode) FontWeight.Bold else FontWeight.Normal,
-                    color = if (m == mode) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                    modifier = Modifier.clickable { onPick(m) },
-                )
-            }
-        }
+        DotTabs(
+            labels = modes.map { it.label.uppercase() },
+            selected = mode.ordinal,
+            accent = MaterialTheme.colorScheme.primary,
+            onSelect = { onPick(modes[it]) },
+        )
         IconButton(onClick = { onPick(modes[(mode.ordinal + 1) % modes.size]) }) {
             Icon(Icons.Default.ChevronRight, contentDescription = "Next")
         }

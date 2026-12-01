@@ -72,18 +72,12 @@ private fun OrbitSwitcher(mode: OrbitMode, modifier: Modifier, onPick: (OrbitMod
             onClick = { onPick(modes[(i - 1 + modes.size) % modes.size]) },
             modifier = Modifier.size(34.dp),
         ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous view") }
-        modes.forEach { m ->
-            val on = m == mode
-            androidx.compose.material3.Text(
-                m.label.uppercase(),
-                color = if (on) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 11.sp,
-                modifier = Modifier.clickable { onPick(m) }.padding(horizontal = 4.dp, vertical = 6.dp),
-            )
-        }
+        DotTabs(
+            labels = modes.map { it.label.uppercase() },
+            selected = i,
+            accent = MaterialTheme.colorScheme.primary,
+            onSelect = { onPick(modes[it]) },
+        )
         IconButton(
             onClick = { onPick(modes[(i + 1) % modes.size]) },
             modifier = Modifier.size(34.dp),

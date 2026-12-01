@@ -35,6 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.cak3d.biscuitmesh.ui.loaders.LOADER_ART_STEMS
 import com.cak3d.biscuitmesh.ui.loaders.drawLoaderArt
+import com.cak3d.biscuitmesh.ui.theme.AppAccent
+import com.cak3d.biscuitmesh.ui.theme.LocalAppAccent
+import com.cak3d.biscuitmesh.ui.theme.LocalCustomAccent
+import com.cak3d.biscuitmesh.ui.theme.LocalNightVision
+import com.cak3d.biscuitmesh.ui.theme.NightRed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -120,7 +125,24 @@ val LOADER_ASSETS: Map<String, String> = mapOf(
     "misc" to "misc.html",
 )
 
-private val LOADER_GREEN = Color(0xFF19F06A)
+/** Loader colour when the user hasn't chosen an accent — Flocked Up's signature purple. */
+private val LOADER_PURPLE = Color(0xFFA855F7)
+
+/**
+ * The colour the global loaders (launch splash + core-tab gates) draw in. It follows the app's
+ * accent so Settings → Appearance drives the loader too (night-vision red and a store-bought
+ * custom accent win, exactly as [appAccent] resolves them). When the accent is still the untouched
+ * default it falls back to [LOADER_PURPLE], so loaders are purple out of the box — green is still a
+ * selectable accent (AppAccent.GREEN / "Matrix"), just not the default. Per-section loaders in the
+ * hub keep their own tint; this only sources the default/global loaders.
+ */
+@Composable
+private fun loaderAccent(): Color = when {
+    LocalNightVision.current -> NightRed
+    LocalCustomAccent.current != null -> LocalCustomAccent.current!!
+    LocalAppAccent.current != AppAccent.GOLD -> LocalAppAccent.current.color
+    else -> LOADER_PURPLE
+}
 
 /** Title, animation theme and core icon a core-tab gate shows while the screen opens. */
 private fun gateSpec(asset: String): Triple<String, LoaderTheme, ImageVector> = when {
@@ -145,7 +167,7 @@ fun WebLoaderGate(asset: String, content: @Composable () -> Unit) {
     if (loading) {
         val (title, theme, icon) = gateSpec(asset)
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            SectionLoader(title = title, accent = LOADER_GREEN, icon = icon, seed = asset.hashCode(), theme = theme, route = asset)
+            SectionLoader(title = title, accent = loaderAccent(), icon = icon, seed = asset.hashCode(), theme = theme, route = asset)
         }
     }
 }
@@ -575,7 +597,7 @@ fun FlockedUpSplash(onDone: () -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SectionLoader(
             title = "FLOCKED UP",
-            accent = LOADER_GREEN,
+            accent = loaderAccent(),
             icon = Icons.Filled.TravelExplore,
             seed = 7,
             subtitle = "SURVEILLANCE ONLINE",
