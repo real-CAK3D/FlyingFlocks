@@ -47,7 +47,6 @@ import com.cak3d.biscuitmesh.sensors.OuiDb
 import com.cak3d.biscuitmesh.sensors.PhoneScanRow
 import com.cak3d.biscuitmesh.wardrive.SampleKind
 import kotlinx.coroutines.delay
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -92,68 +91,6 @@ private fun nodePoint(layer: Int, nx: Float, nz: Float): FloatArray {
 
 /** Which related nodes to wire up when one is selected. */
 private enum class NeighborMode(val label: String) { VENDOR("Vendor"), LAYER("Layer"), NEARBY("Nearby"), OFF("Off") }
-
-private const val CUBE_TAU = (2.0 * PI).toFloat()
-
-private fun fnv(s: String): Int { var h = 2166136261.toInt(); for (c in s) h = (h xor c.code) * 16777619; return h }
-
-/**
- * A co-location cluster — a group whose contacts appear on TWO OR MORE different layers (a device heard
- * on both Wi-Fi and Bluetooth is one physical thing in one place). It spawns a dot in the CENTRE of the
- * cube, wired to each of its members out on their walls; centre dots that land near each other then link
- * up — so co-located, like devices form a constellation in the middle while the devices stay on their
- * faces. [pos] is a 3D point near the cube centre; [members] are indices into the node list.
- */
-private class CenterCluster(val key: String, val tint: Color, val pos: FloatArray, val members: List<Int>)
-
-/** Place a centre dot deterministically near the cube centre from a cluster key. */
-private fun centerFor(key: String, nodes: List<CubeNode>, idxs: List<Int>): CenterCluster {
-    val gh = fnv(key)
-    val theta = ((gh ushr 1) and 0xFFFF) / 65535f * CUBE_TAU
-    val phi = (((gh ushr 17) and 0xFFFF) / 65535f).coerceIn(0.2f, 0.8f) * PI.toFloat()
-    val rr = 0.12f + ((gh ushr 5) and 0xFF) / 255f * 0.2f        // near the centre, lightly spread out
-    val sinP = sin(phi)
-    return CenterCluster(key, LAYERS[nodes[idxs[0]].layer].tint,
-        floatArrayOf(rr * sinP * cos(theta), rr * cos(phi), rr * sinP * sin(theta)), idxs)
-}
-
-/**
- * The middle constellation: dots in the centre of the cube, each fusing contacts that are "in the
- * same place," wired out to their members on the walls. Two ways a centre dot forms:
- *  1) same OUI vendor heard on >=2 bands — literally one physical device on two radios; and
- *  2) co-location by distance — contacts across >=2 bands at a similar signal (≈ the same distance
- *     from you) fuse into a dot, so a nearby Wi-Fi AP + Bluetooth device + overhead satellite read
- *     as one spot. The strongest few such clusters make the constellation, so it's reliably there.
- */
-private fun buildCenterClusters(nodes: List<CubeNode>): List<CenterCluster> {
-    if (nodes.size < 2) return emptyList()
-    val used = HashSet<Int>()
-    val out = ArrayList<CenterCluster>()
-
-    // 1) Shared-vendor cross-band fusion (the strongest signal of co-location).
-    val byGroup = HashMap<String, MutableList<Int>>()
-    nodes.forEachIndexed { i, n ->
-        if (n.group.isNotBlank() && !n.group.startsWith("sat:")) byGroup.getOrPut(n.group) { ArrayList() }.add(i)
-    }
-    for ((g, idxs) in byGroup) {
-        if (idxs.size < 2 || idxs.mapTo(HashSet()) { nodes[it].layer }.size < 2) continue
-        idxs.forEach { used.add(it) }
-        out.add(centerFor("v:$g", nodes, idxs))
-    }
-
-    // 2) Distance-band co-location — bucket the rest by signal (≈ distance); any bucket spanning
-    //    >=2 bands fuses. Keep the nearest (strongest) buckets and the strongest few per cluster.
-    val remaining = nodes.indices.filter { it !in used }
-    remaining.groupBy { (nodes[it].sig * 7f).toInt().coerceIn(0, 7) }
-        .filter { (_, idxs) -> idxs.size >= 2 && idxs.mapTo(HashSet()) { nodes[it].layer }.size >= 2 }
-        .entries.sortedByDescending { it.key }        // nearest first
-        .take(5)
-        .forEach { (bucket, idxs) ->
-            val members = idxs.sortedByDescending { nodes[it].sig }.take(6)
-            out.add(centerFor("d:$bucket", nodes, members))
-        }
-    return out
-}
 
 /** One plotted contact: layer index, position on its plane, signal 0..1, and its detail. */
 private data class CubeNode(
@@ -224,8 +161,6 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
     // Nearest-neighbour edges within each layer (index pairs into [nodes]).
     val edges = remember(nodes) { buildEdges(nodes) }
-    // Co-location clusters: a device heard on >=2 bands spawns a linked dot in the cube's centre.
-    val centers = remember(nodes) { buildCenterClusters(nodes) }
 
     var rotY by remember { mutableFloatStateOf(0.6f) }
     var rotX by remember { mutableFloatStateOf(0.5f) }
@@ -270,10 +205,7 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                             "tap a node to read its name, vendor, signal, channel, when it was last seen, when " +
                             "you first saw it and how many times this session. The LINK control wires a tapped " +
                             "node to its neighbours — everything from the same vendor across all layers, or " +
-                            "everything on its own layer. When one device is heard on more than one band " +
-                            "(Wi-Fi and Bluetooth, say) it's one thing in one place, so a bright dot forms in " +
-                            "the CENTRE wired out to each of its faces; centre dots near each other link into " +
-                            "a constellation in the middle, while the devices stay on their walls.",
+                            "everything on its own layer. Drag to spin, pinch to zoom.",
                     )
                 },
             )
@@ -362,32 +294,6 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Offset(pa.first, pa.second), Offset(pb.first, pb.second), strokeWidth = 1f)
                 }
 
-                // Co-location constellation: a centre dot per cross-band cluster, spoked out to each of
-                // its members on the walls; centre dots that land near each other link into a middle
-                // constellation. (Pulse the spokes so the live links read.)
-                val centerProj = centers.map { project(it.pos[0], it.pos[1], it.pos[2]) }
-                val spokePulse = 0.38f + 0.22f * (0.5f + 0.5f * sin(rotY * 3f))
-                centers.forEachIndexed { ci, c ->
-                    val cp = centerProj[ci]
-                    c.members.forEach { mi ->
-                        val wp = wall(nodes[mi])
-                        drawLine(c.tint.copy(alpha = spokePulse), Offset(cp.first, cp.second),
-                            Offset(wp.first, wp.second), strokeWidth = 1.4f)
-                    }
-                    // Bright web between the centre dots — the actual middle constellation.
-                    for (cj in ci + 1 until centers.size) {
-                        val o = centers[cj]
-                        val dx = c.pos[0] - o.pos[0]; val dy = c.pos[1] - o.pos[1]; val dz = c.pos[2] - o.pos[2]
-                        if (dx * dx + dy * dy + dz * dz < 0.42f * 0.42f) {
-                            val op = centerProj[cj]
-                            drawLine(Color(0xFFCFFBE8).copy(alpha = 0.2f), Offset(cp.first, cp.second),
-                                Offset(op.first, op.second), strokeWidth = 4f)
-                            drawLine(Color(0xFFEFFFF8).copy(alpha = 0.7f), Offset(cp.first, cp.second),
-                                Offset(op.first, op.second), strokeWidth = 1.5f)
-                        }
-                    }
-                }
-
                 // Nodes, painter-sorted back to front.
                 val projected = nodes.map { n -> n to wall(n) }
                     .sortedBy { it.second.third }
@@ -421,18 +327,6 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f))
                     hits.add(Triple(p.first, p.second, n))
                 }
-
-                // Centre co-location dots on top — bright white cores haloed in their band tint,
-                // sized by how many bands share the spot, so the middle constellation pops.
-                centers.forEachIndexed { ci, c ->
-                    val cp = centerProj[ci]
-                    val rad = 4f + c.members.size * 0.9f
-                    drawCircle(c.tint.copy(alpha = 0.3f), rad + 9f, Offset(cp.first, cp.second))
-                    drawCircle(c.tint.copy(alpha = 0.5f), rad + 3f, Offset(cp.first, cp.second))
-                    drawCircle(Color.White, rad, Offset(cp.first, cp.second))
-                    drawCircle(Color.White.copy(alpha = 0.5f), rad + 2.5f, Offset(cp.first, cp.second),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
-                }
             }
 
             // Layer legend / counts.
@@ -449,8 +343,7 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
             if (selected == null) {
-                val co = if (centers.isEmpty()) "" else " · ${centers.size} co-located"
-                Text("${nodes.size} contacts$co · drag to spin · pinch to zoom · tap a node",
+                Text("${nodes.size} contacts · drag to spin · pinch to zoom · tap a node",
                     color = Color(0xFF8A9896), fontFamily = MONO, fontSize = 10.sp,
                     modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
             }
