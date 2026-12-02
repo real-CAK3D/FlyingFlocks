@@ -106,21 +106,52 @@ private fun fnv(s: String): Int { var h = 2166136261.toInt(); for (c in s) h = (
  */
 private class CenterCluster(val key: String, val tint: Color, val pos: FloatArray, val members: List<Int>)
 
+/** Place a centre dot deterministically near the cube centre from a cluster key. */
+private fun centerFor(key: String, nodes: List<CubeNode>, idxs: List<Int>): CenterCluster {
+    val gh = fnv(key)
+    val theta = ((gh ushr 1) and 0xFFFF) / 65535f * CUBE_TAU
+    val phi = (((gh ushr 17) and 0xFFFF) / 65535f).coerceIn(0.2f, 0.8f) * PI.toFloat()
+    val rr = 0.12f + ((gh ushr 5) and 0xFF) / 255f * 0.2f        // near the centre, lightly spread out
+    val sinP = sin(phi)
+    return CenterCluster(key, LAYERS[nodes[idxs[0]].layer].tint,
+        floatArrayOf(rr * sinP * cos(theta), rr * cos(phi), rr * sinP * sin(theta)), idxs)
+}
+
+/**
+ * The middle constellation: dots in the centre of the cube, each fusing contacts that are "in the
+ * same place," wired out to their members on the walls. Two ways a centre dot forms:
+ *  1) same OUI vendor heard on >=2 bands — literally one physical device on two radios; and
+ *  2) co-location by distance — contacts across >=2 bands at a similar signal (≈ the same distance
+ *     from you) fuse into a dot, so a nearby Wi-Fi AP + Bluetooth device + overhead satellite read
+ *     as one spot. The strongest few such clusters make the constellation, so it's reliably there.
+ */
 private fun buildCenterClusters(nodes: List<CubeNode>): List<CenterCluster> {
-    val byGroup = HashMap<String, MutableList<Int>>()
-    nodes.forEachIndexed { i, n -> if (n.group.isNotBlank()) byGroup.getOrPut(n.group) { ArrayList() }.add(i) }
+    if (nodes.size < 2) return emptyList()
+    val used = HashSet<Int>()
     val out = ArrayList<CenterCluster>()
-    for ((g, idxs) in byGroup) {
-        val layers = idxs.mapTo(HashSet()) { nodes[it].layer }
-        if (idxs.size < 2 || layers.size < 2) continue          // only genuine cross-band co-location
-        val gh = fnv(g)
-        val theta = ((gh ushr 1) and 0xFFFF) / 65535f * CUBE_TAU
-        val phi = (((gh ushr 17) and 0xFFFF) / 65535f).coerceIn(0.22f, 0.78f) * PI.toFloat()
-        val rr = 0.15f + ((gh ushr 5) and 0xFF) / 255f * 0.22f   // near the centre, lightly spread out
-        val sinP = sin(phi)
-        out.add(CenterCluster(g, LAYERS[nodes[idxs[0]].layer].tint,
-            floatArrayOf(rr * sinP * cos(theta), rr * cos(phi), rr * sinP * sin(theta)), idxs))
+
+    // 1) Shared-vendor cross-band fusion (the strongest signal of co-location).
+    val byGroup = HashMap<String, MutableList<Int>>()
+    nodes.forEachIndexed { i, n ->
+        if (n.group.isNotBlank() && !n.group.startsWith("sat:")) byGroup.getOrPut(n.group) { ArrayList() }.add(i)
     }
+    for ((g, idxs) in byGroup) {
+        if (idxs.size < 2 || idxs.mapTo(HashSet()) { nodes[it].layer }.size < 2) continue
+        idxs.forEach { used.add(it) }
+        out.add(centerFor("v:$g", nodes, idxs))
+    }
+
+    // 2) Distance-band co-location — bucket the rest by signal (≈ distance); any bucket spanning
+    //    >=2 bands fuses. Keep the nearest (strongest) buckets and the strongest few per cluster.
+    val remaining = nodes.indices.filter { it !in used }
+    remaining.groupBy { (nodes[it].sig * 7f).toInt().coerceIn(0, 7) }
+        .filter { (_, idxs) -> idxs.size >= 2 && idxs.mapTo(HashSet()) { nodes[it].layer }.size >= 2 }
+        .entries.sortedByDescending { it.key }        // nearest first
+        .take(5)
+        .forEach { (bucket, idxs) ->
+            val members = idxs.sortedByDescending { nodes[it].sig }.take(6)
+            out.add(centerFor("d:$bucket", nodes, members))
+        }
     return out
 }
 
@@ -333,21 +364,24 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                 // its members on the walls; centre dots that land near each other link into a middle
                 // constellation. (Pulse the spokes so the live links read.)
                 val centerProj = centers.map { project(it.pos[0], it.pos[1], it.pos[2]) }
-                val spokePulse = 0.22f + 0.18f * (0.5f + 0.5f * sin(rotY * 3f))
+                val spokePulse = 0.38f + 0.22f * (0.5f + 0.5f * sin(rotY * 3f))
                 centers.forEachIndexed { ci, c ->
                     val cp = centerProj[ci]
                     c.members.forEach { mi ->
                         val wp = wall(nodes[mi])
                         drawLine(c.tint.copy(alpha = spokePulse), Offset(cp.first, cp.second),
-                            Offset(wp.first, wp.second), strokeWidth = 1f)
+                            Offset(wp.first, wp.second), strokeWidth = 1.4f)
                     }
+                    // Bright web between the centre dots — the actual middle constellation.
                     for (cj in ci + 1 until centers.size) {
                         val o = centers[cj]
                         val dx = c.pos[0] - o.pos[0]; val dy = c.pos[1] - o.pos[1]; val dz = c.pos[2] - o.pos[2]
-                        if (dx * dx + dy * dy + dz * dz < 0.33f * 0.33f) {
+                        if (dx * dx + dy * dy + dz * dz < 0.42f * 0.42f) {
                             val op = centerProj[cj]
-                            drawLine(Color(0xFFD8E6E2).copy(alpha = 0.45f), Offset(cp.first, cp.second),
-                                Offset(op.first, op.second), strokeWidth = 1.3f)
+                            drawLine(Color(0xFFCFFBE8).copy(alpha = 0.2f), Offset(cp.first, cp.second),
+                                Offset(op.first, op.second), strokeWidth = 4f)
+                            drawLine(Color(0xFFEFFFF8).copy(alpha = 0.7f), Offset(cp.first, cp.second),
+                                Offset(op.first, op.second), strokeWidth = 1.5f)
                         }
                     }
                 }
@@ -386,12 +420,16 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                     hits.add(Triple(p.first, p.second, n))
                 }
 
-                // Centre co-location dots on top — sized by how many bands share the spot.
+                // Centre co-location dots on top — bright white cores haloed in their band tint,
+                // sized by how many bands share the spot, so the middle constellation pops.
                 centers.forEachIndexed { ci, c ->
                     val cp = centerProj[ci]
-                    val rad = 3.5f + c.members.size * 0.8f
-                    drawCircle(c.tint.copy(alpha = 0.22f), rad + 6f, Offset(cp.first, cp.second))
-                    drawCircle(Color(0xFFEFF7F4), rad, Offset(cp.first, cp.second))
+                    val rad = 4f + c.members.size * 0.9f
+                    drawCircle(c.tint.copy(alpha = 0.3f), rad + 9f, Offset(cp.first, cp.second))
+                    drawCircle(c.tint.copy(alpha = 0.5f), rad + 3f, Offset(cp.first, cp.second))
+                    drawCircle(Color.White, rad, Offset(cp.first, cp.second))
+                    drawCircle(Color.White.copy(alpha = 0.5f), rad + 2.5f, Offset(cp.first, cp.second),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2f))
                 }
             }
 
