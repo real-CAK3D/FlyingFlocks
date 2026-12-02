@@ -813,17 +813,18 @@ private fun DeviceCardScrim(onClose: () -> Unit, content: @Composable BoxScope.(
 
 /** Build the futuristic device card for a tapped wardrive signal. */
 private fun sampleCardData(s: com.cak3d.biscuitmesh.wardrive.WardriveSample): DeviceCardData {
+    val vendor = com.cak3d.biscuitmesh.sensors.OuiDb.vendor(s.id)
     val kind = when (s.kind) {
-        SampleKind.AP, SampleKind.STATION -> DeviceKind.WIFI
-        SampleKind.BT -> DeviceKind.BLUETOOTH
+        SampleKind.AP, SampleKind.STATION -> classifyDeviceKind(s.label, vendor, DeviceKind.WIFI)
+        SampleKind.BT -> classifyDeviceKind(s.label, vendor, DeviceKind.BLUETOOTH)
         SampleKind.RF -> DeviceKind.RF
     }
-    val accent = when (kind) {
-        DeviceKind.WIFI -> Color(0xFF5FD36A)
-        DeviceKind.BLUETOOTH -> Color(0xFFFF6FA5)
-        else -> Color(0xFFFF9F45)
+    // Accent stays tied to the band (green Wi-Fi / pink BT / amber RF), not the device shape.
+    val accent = when (s.kind) {
+        SampleKind.AP, SampleKind.STATION -> Color(0xFF5FD36A)
+        SampleKind.BT -> Color(0xFFFF6FA5)
+        SampleKind.RF -> Color(0xFFFF9F45)
     }
-    val vendor = com.cak3d.biscuitmesh.sensors.OuiDb.vendor(s.id)
     val band = when (s.kind) {
         SampleKind.AP, SampleKind.STATION ->
             (if (s.is5GHz) "5 GHz" else "2.4 GHz") + (if (s.channel > 0) " · ch ${s.channel}" else "")

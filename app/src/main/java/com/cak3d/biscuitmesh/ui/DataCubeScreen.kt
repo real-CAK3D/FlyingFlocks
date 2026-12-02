@@ -167,6 +167,8 @@ private data class CubeNode(
     /** Grouping key for cross-layer neighbours: OUI vendor (Wi-Fi/BT) or constellation (sats). */
     val group: String,
     val detail: List<Pair<String, String>>,
+    /** The 3D model to draw on the detail card — classified from name/vendor, not just the band. */
+    val kind: DeviceKind,
 )
 
 /** Deterministic position on a plane from an id, so a device keeps its spot frame to frame. */
@@ -483,7 +485,7 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
                     data = DeviceCardData(
                         title = n.label,
                         subtitle = if (n.sub.isBlank()) LAYERS[n.layer].name else "${LAYERS[n.layer].name} · ${n.sub}",
-                        kind = kindForLayer(n.layer),
+                        kind = n.kind,
                         sig = n.sig,
                         accent = LAYERS[n.layer].tint,
                         stats = linkStat + n.detail,
@@ -494,16 +496,6 @@ fun DataCubeScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
     }
-}
-
-/** Map a cube layer index to the wireframe kind the detail card should draw. */
-private fun kindForLayer(layer: Int): DeviceKind = when (layer) {
-    0, 1 -> DeviceKind.WIFI          // Wi-Fi 2.4 / 5-6
-    2 -> DeviceKind.BLUETOOTH
-    3 -> DeviceKind.SATELLITE
-    4 -> DeviceKind.CELLULAR
-    5 -> DeviceKind.RF               // Sub-GHz
-    else -> DeviceKind.GENERIC
 }
 
 /** One contact's session history: when first/last seen and how many scan cycles it appeared in. */
@@ -554,6 +546,7 @@ private fun buildNodes(
                 "band" to if (r.is5GHz) "5/6 GHz" else "2.4 GHz",
                 "last seen" to ago(r.lastSeenMs),
             ) + histDetail(history[r.id]),
+            kind = classifyDeviceKind(r.label, vendor, DeviceKind.WIFI),
         ))
     }
     rows.asSequence().filter { it.kind == SampleKind.AP && it.channel in 1..14 }
@@ -569,6 +562,7 @@ private fun buildNodes(
                 sub = "${r.rssi} dBm", group = OuiDb.vendor(r.id) ?: "",
                 detail = listOf("MAC" to r.id, "vendor" to vendor, "last seen" to ago(r.lastSeenMs)) +
                     histDetail(history[r.id]),
+                kind = classifyDeviceKind(r.label, vendor, DeviceKind.BLUETOOTH),
             ))
         }
     gnss.sats.asSequence().filter { it.cn0 > 0f }.sortedByDescending { it.cn0 }.take(45).forEach { s ->
@@ -584,6 +578,7 @@ private fun buildNodes(
                 "C/N0" to "${s.cn0.toInt()} dB-Hz", "elevation" to "${s.elevationDeg.toInt()}°",
                 "azimuth" to "${s.azimuthDeg.toInt()}°", "in fix" to if (s.usedInFix) "yes" else "no",
             ) + histDetail(history[id]),
+            kind = DeviceKind.SATELLITE,
         ))
     }
     // Cellular — FRONT face (layer 4).
@@ -600,6 +595,7 @@ private fun buildNodes(
                 "signal" to "${t.dbm} dBm",
                 "role" to if (t.registered) "serving cell" else "neighbour",
             ),
+            kind = DeviceKind.CELLULAR,
         ))
     }
     // Sub-GHz — BACK face (layer 5). Board-sourced RF samples (needs a connected board).
@@ -611,6 +607,7 @@ private fun buildNodes(
                 sig = rssiSig(s.rssi), x = x, z = z,
                 sub = "${s.rssi} dBm", group = "",
                 detail = listOf("freq" to s.label, "signal" to "${s.rssi} dBm"),
+                kind = DeviceKind.RF,
             ))
         }
     return out

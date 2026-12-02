@@ -41,7 +41,28 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** What kind of thing the card is describing — picks the wireframe drawn in the card's viewport. */
-enum class DeviceKind { WIFI, BLUETOOTH, SATELLITE, CELLULAR, RF, CAMERA, GENERIC }
+enum class DeviceKind { WIFI, BLUETOOTH, LAPTOP, SPEAKER, HEADPHONES, WATCH, TV, PRINTER, SATELLITE, CELLULAR, RF, CAMERA, GENERIC }
+
+/**
+ * Best-guess the actual device from its broadcast name + OUI vendor so the card draws the right 3D
+ * model (a Bluetooth contact might be a phone, laptop, speaker, watch, TV…). [fallback] is the
+ * band's generic shape (WIFI = router/AP, BLUETOOTH = phone) used when nothing specific matches.
+ */
+fun classifyDeviceKind(name: String?, vendor: String?, fallback: DeviceKind): DeviceKind {
+    val s = ((name ?: "") + " " + (vendor ?: "")).lowercase()
+    fun has(vararg k: String) = k.any { it in s }
+    return when {
+        has("airpod", "buds", "headphone", "headset", "wh-1000", "wf-", "beats", "earbud", "earphone", "jabra", "soundcore") -> DeviceKind.HEADPHONES
+        has("soundbar", "speaker", "boombox", "jbl", "sonos", "homepod", "echo", "soundlink", "bose", "marshall", "megaboom", "wonderboom", "flip ", "charge ") -> DeviceKind.SPEAKER
+        has("watch", "mi band", "galaxy watch", "versa", "garmin", "amazfit", "fitbit", "ticwatch", "gizmo", "wearable") -> DeviceKind.WATCH
+        has(" tv", "roku", "firestick", "fire tv", "chromecast", "bravia", "vizio", "hisense", "shield tv", "apple tv", "appletv", "webos", "smartcast", "aquos") -> DeviceKind.TV
+        has("macbook", "laptop", "thinkpad", "notebook", "imac", "desktop", "surface", "chromebook", "xps", "elitebook", "latitude") -> DeviceKind.LAPTOP
+        has("printer", "officejet", "deskjet", "laserjet", "pixma", "ecotank", "workforce", "envy") -> DeviceKind.PRINTER
+        has("iphone", "ipad", "pixel", "galaxy s", "galaxy a", "galaxy z", "oneplus", "moto ", "redmi", "phone", "sm-", "nord") -> DeviceKind.BLUETOOTH
+        has("router", "gateway", "orbi", "eero", "netgear", "archer", "tp-link", "tplink", "linksys", "asus", "deco", "nest wifi", "velop", "unifi", "ubiquiti", "mikrotik", "fritz", "spectrum", "xfinity") -> DeviceKind.WIFI
+        else -> fallback
+    }
+}
 
 /**
  * Everything the [DeviceDetailCard] needs to render one contact as a HUD/agent-terminal readout.
@@ -92,6 +113,10 @@ private fun rectZ(x0: Float, x1: Float, y0: Float, y1: Float, z: Float): List<Pa
 /** Connect a run of points into consecutive segments (a 3D polyline). */
 private fun polyline(pts: List<FloatArray>): List<Pair<FloatArray, FloatArray>> =
     pts.zipWithNext().map { (a, b) -> a to b }
+
+/** A circle of radius [r] centred at (cx,cy) in the plane z=[z], as segments. */
+private fun circleXY(cx: Float, cy: Float, z: Float, r: Float, n: Int = 22): List<Pair<FloatArray, FloatArray>> =
+    polyline((0..n).map { i -> val a = i / n.toFloat() * 2f * PI.toFloat(); v(cx + r * cos(a), cy + r * sin(a), z) })
 
 /** Build the wireframe geometry for a kind once; reused every frame. */
 private fun buildGeometry(kind: DeviceKind): WireGeometry {
@@ -154,6 +179,58 @@ private fun buildGeometry(kind: DeviceKind): WireGeometry {
                 v(x, 0.28f * sin(x * 3.4f) + 0.1f * sin(x * 8f), 0f)
             }
             seg += polyline(wave)
+        }
+        DeviceKind.LAPTOP -> {
+            // An open laptop: a thin keyboard base and a screen panel hinged up at the back.
+            seg += boxEdges(-0.62f, 0.62f, -0.32f, -0.24f, -0.42f, 0.42f)      // keyboard base
+            val hingeL = v(-0.6f, -0.24f, -0.42f); val hingeR = v(0.6f, -0.24f, -0.42f)
+            val topL = v(-0.6f, 0.62f, -0.66f); val topR = v(0.6f, 0.62f, -0.66f)
+            seg += hingeL to topL; seg += hingeR to topR
+            seg += topL to topR; seg += hingeL to hingeR
+            seg += v(-0.46f, -0.08f, -0.49f) to v(0.46f, -0.08f, -0.49f)       // screen line
+        }
+        DeviceKind.SPEAKER -> {
+            // A speaker enclosure with a tweeter + woofer on the front face.
+            seg += boxEdges(-0.42f, 0.42f, -0.72f, 0.72f, -0.3f, 0.3f)
+            seg += circleXY(0f, 0.3f, 0.31f, 0.24f)                            // tweeter
+            seg += circleXY(0f, -0.26f, 0.31f, 0.34f)                          // woofer
+            dots += v(0f, -0.26f, 0.33f)
+        }
+        DeviceKind.HEADPHONES -> {
+            // A headband arc with two ear cups.
+            val band = (0..18).map { i ->
+                val a = PI.toFloat() * (i / 18f); v(cos(a) * 0.6f, sin(a) * 0.55f + 0.08f, 0f)
+            }
+            seg += polyline(band)
+            seg += circleXY(-0.6f, -0.12f, 0f, 0.2f)                           // left cup
+            seg += circleXY(0.6f, -0.12f, 0f, 0.2f)                            // right cup
+            seg += v(-0.6f, 0.08f, 0f) to v(-0.6f, -0.12f, 0f)
+            seg += v(0.6f, 0.08f, 0f) to v(0.6f, -0.12f, 0f)
+        }
+        DeviceKind.WATCH -> {
+            // A smartwatch: a rounded case with a screen and two band straps + a crown.
+            seg += boxEdges(-0.3f, 0.3f, -0.34f, 0.34f, -0.08f, 0.08f)         // case
+            seg += rectZ(-0.22f, 0.22f, -0.24f, 0.24f, 0.09f)                  // screen
+            seg += v(-0.18f, 0.34f, 0f) to v(-0.18f, 0.76f, 0f)               // band up
+            seg += v(0.18f, 0.34f, 0f) to v(0.18f, 0.76f, 0f)
+            seg += v(-0.18f, -0.34f, 0f) to v(-0.18f, -0.76f, 0f)             // band down
+            seg += v(0.18f, -0.34f, 0f) to v(0.18f, -0.76f, 0f)
+            dots += v(0.33f, 0f, 0f)                                           // crown
+        }
+        DeviceKind.TV -> {
+            // A flat-panel TV on a pedestal stand.
+            seg += boxEdges(-0.85f, 0.85f, -0.06f, 0.52f, -0.05f, 0.05f)       // panel
+            seg += rectZ(-0.78f, 0.78f, 0.01f, 0.46f, 0.06f)                   // bezel inner
+            seg += v(0f, -0.06f, 0f) to v(0f, -0.42f, 0f)                      // neck
+            seg += v(-0.32f, -0.45f, 0f) to v(0.32f, -0.45f, 0f)             // stand foot
+        }
+        DeviceKind.PRINTER -> {
+            // A boxy printer with a front output slot, a paper tray and a status light.
+            seg += boxEdges(-0.52f, 0.52f, -0.32f, 0.3f, -0.4f, 0.4f)
+            seg += v(-0.44f, 0.12f, 0.41f) to v(0.44f, 0.12f, 0.41f)          // output slot
+            seg += v(-0.44f, 0.2f, 0.41f) to v(0.44f, 0.2f, 0.41f)
+            seg += v(-0.4f, 0.3f, -0.1f) to v(0.4f, 0.3f, -0.1f)            // paper tray
+            dots += v(0.3f, 0.32f, 0.22f)                                      // status LED
         }
         DeviceKind.CAMERA -> {
             // A Flock-style surveillance camera: a boxy head with a lens hood, on a mounting pole.
