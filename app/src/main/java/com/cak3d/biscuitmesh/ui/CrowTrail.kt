@@ -98,3 +98,33 @@ fun CrowTrailHeader(modifier: Modifier) {
         }
     }
 }
+
+/**
+ * The same braille-dot crow, but shimmering in a chosen [accent] colour (dim accent → bright white
+ * crest) instead of the fixed green — used as the Terminal boot loader so it matches the theme.
+ */
+@Composable
+fun CrowBootEmblem(modifier: Modifier, accent: Color) {
+    val t = rememberInfiniteTransition(label = "crowboot")
+    val phase by t.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "bootphase",
+    )
+    val dim = lerp(Color.Black, accent, 0.5f)
+    Canvas(modifier) {
+        val sc = minOf(size.width / VB_W, size.height / VB_H)
+        if (sc <= 0f) return@Canvas
+        val ox = (size.width - VB_W * sc) / 2f
+        val oy = (size.height - VB_H * sc) / 2f
+        val sweep = phase * (VB_W + 120f) - 60f
+        CROW_DOTS.forEach { d ->
+            val px = ox + d.x * sc
+            val py = oy + d.y * sc
+            val wave = (sin((d.x + d.y) * 0.08f + phase * 6.2832f) + 1f) / 2f
+            val near = 1f - (kotlin.math.abs(d.x - sweep) / 70f).coerceIn(0f, 1f)
+            val lum = (0.35f + 0.35f * wave + 0.75f * near).coerceIn(0f, 1f)
+            val col = lerp(dim, Color.White, lum)
+            drawCircle(col.copy(alpha = 0.4f + 0.6f * lum), radius = (0.9f + 1.7f * lum) * sc,
+                center = Offset(px, py))
+        }
+    }
+}

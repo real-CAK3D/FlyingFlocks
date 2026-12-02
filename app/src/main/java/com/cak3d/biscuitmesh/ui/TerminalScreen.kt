@@ -68,12 +68,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.PI
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -730,7 +726,7 @@ private fun TerminalBootOverlay(accent: Color, onDone: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Canvas(Modifier.size(180.dp)) { drawBootEmblem(t, accent) }
+            CrowBootEmblem(Modifier.size(width = 250.dp, height = 200.dp), accent)
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 30.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -748,32 +744,6 @@ private fun TerminalBootOverlay(accent: Color, onDone: () -> Unit) {
             }
         }
     }
-}
-
-/** The boot emblem: concentric rings of shimmering dots, counter-rotating, with a scan sweep. */
-private fun DrawScope.drawBootEmblem(t: Float, accent: Color) {
-    val cx = size.width / 2f; val cy = size.height / 2f
-    val md = size.minDimension
-    for (ri in 0 until 5) {
-        val rr = md * (0.12f + ri * 0.084f)
-        val count = 10 + ri * 6
-        val spin = t * (0.5f + ri * 0.12f) * (if (ri % 2 == 0) 1f else -1f)
-        for (i in 0 until count) {
-            val a = i.toFloat() / count * (2f * PI.toFloat()) + spin
-            val x = cx + rr * cos(a); val y = cy + rr * sin(a)
-            val sh = 0.35f + 0.65f * (0.5f + 0.5f * sin(a * 3f + t * 2.4f))
-            val dot = 1.4f + sh * 2.2f
-            drawCircle(accent.copy(alpha = 0.14f * sh), dot + 2.5f, Offset(x, y))
-            drawCircle(accent.copy(alpha = sh), dot, Offset(x, y))
-        }
-    }
-    drawCircle(accent.copy(alpha = 0.18f), md * 0.08f, Offset(cx, cy))
-    drawCircle(accent, md * 0.026f, Offset(cx, cy))
-    val sa = t * 1.6f
-    drawLine(
-        accent.copy(alpha = 0.5f), Offset(cx, cy),
-        Offset(cx + md * 0.52f * cos(sa), cy + md * 0.52f * sin(sa)), strokeWidth = 1.5f,
-    )
 }
 
 /** HUD `+` corner ticks inset into a box — the terminal/reference-image frame accent. */
