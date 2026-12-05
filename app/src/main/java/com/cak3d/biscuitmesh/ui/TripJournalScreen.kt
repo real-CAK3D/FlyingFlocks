@@ -133,7 +133,7 @@ fun TripJournalScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurface)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 FilledTonalButton(onClick = {
-                                    val text = "🐦 Flocked Up trip recap\n\n" + driveNarrative(latest, mph)
+                                    val text = "🐦 Flying Flocks trip recap\n\n" + driveNarrative(latest, mph)
                                     runCatching {
                                         context.startActivity(Intent.createChooser(
                                             Intent(Intent.ACTION_SEND).setType("text/plain")

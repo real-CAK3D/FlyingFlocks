@@ -255,7 +255,7 @@ fun TerminalScreen(vm: MainViewModel, onNavigate: (String) -> Unit, onBack: () -
             }
             lower == "clear" || lower == "cls" -> active.clear()
             lower == "version" || lower == "ver" || lower == "about" ->
-                push("FlockedUp v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME}", T_GREEN)
+                push("Flying Flocks v${com.cak3d.biscuitmesh.BuildConfig.VERSION_NAME}", T_GREEN)
             lower == "board" -> { mode = TermMode.BOARD; push("switched to BOARD console", T_GREEN) }
             else -> {
                 val q = lower.removePrefix("go ").removePrefix("open ").trim()

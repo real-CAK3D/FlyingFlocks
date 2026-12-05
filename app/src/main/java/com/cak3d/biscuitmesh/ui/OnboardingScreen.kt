@@ -112,7 +112,7 @@ private fun WelcomeStep() {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         CrowTrailHeader(Modifier.fillMaxWidth().height(150.dp))
-        Text("FLOCKED UP", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+        Text("FLYING FLOCKS", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
             fontSize = 24.sp, letterSpacing = 4.sp, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(10.dp))
         Text("A fleet-first wardriver, sky-watcher and RF toolkit. Catch Wi-Fi, Bluetooth and sub-GHz, " +

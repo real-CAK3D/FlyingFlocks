@@ -956,7 +956,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         appRef.settingsStore.setTtsPitch(pitch); appRef.speaker.setPitch(pitch)
     }
     /** Speak a sample line with the current voice/rate (for the "Test" button). */
-    fun testVoice() = appRef.speaker.say("Flocked Up talk-back. Camera nearby, bright pass soon.", flush = true)
+    fun testVoice() = appRef.speaker.say("Flying Flocks talk-back. Camera nearby, bright pass soon.", flush = true)
 
     // --- Place RF fingerprints --------------------------------------------
     val fingerprints: Flow<List<com.cak3d.biscuitmesh.data.Fingerprint>> = appRef.fingerprintStore.fingerprints

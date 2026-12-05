@@ -596,7 +596,7 @@ fun FlockedUpSplash(onDone: () -> Unit) {
     LaunchedEffect(Unit) { delay(2600); onDone() }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         SectionLoader(
-            title = "FLOCKED UP",
+            title = "FLYING FLOCKS",
             accent = loaderAccent(),
             icon = Icons.Filled.TravelExplore,
             seed = 7,
