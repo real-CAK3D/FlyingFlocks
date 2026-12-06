@@ -11,7 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -61,7 +63,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -297,6 +301,18 @@ private fun MainShell(vm: MainViewModel) {
         containerColor = Color.Transparent,
         topBar = {
             if (showShellTop) {
+              // Legibility scrim: the title + icons sit over the live constellation,
+              // so back them with the app background fading to clear — on a narrow
+              // phone (S24) the plain transparent bar left text unreadable over stars.
+              Box(
+                  Modifier.fillMaxWidth().background(
+                      Brush.verticalGradient(
+                          0f to MaterialTheme.colorScheme.background,
+                          0.75f to MaterialTheme.colorScheme.background,
+                          1f to MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                      )
+                  )
+              ) {
                 TopAppBar(
                     // Single line, sized to clear the action icons so long tabs
                     // ("BLUETOOTH", "SUB-GHZ") don't wrap to two lines.
@@ -328,6 +344,7 @@ private fun MainShell(vm: MainViewModel) {
                         }
                     },
                 )
+              }
             }
         },
         floatingActionButton = {
@@ -347,7 +364,7 @@ private fun MainShell(vm: MainViewModel) {
         },
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(containerColor = NavigationBarDefaults.containerColor.copy(alpha = 0.92f)) {
+                NavigationBar(containerColor = NavigationBarDefaults.containerColor.copy(alpha = 0.97f)) {
                     navLayout.bottom.forEach { id ->
                         if (id == NavCatalog.HELP) return@forEach
                         val d = NavCatalog.byId(id) ?: return@forEach
@@ -364,7 +381,9 @@ private fun MainShell(vm: MainViewModel) {
                                 }
                             },
                             icon = { Icon(d.icon, contentDescription = d.label) },
-                            label = { Text(d.label, maxLines = 1, softWrap = false) },
+                            // Smaller so full labels ("Wardrive", "Bluetooth", "Sub-GHz")
+                            // fit one line on a narrow phone instead of clipping to "Bluetoo".
+                            label = { Text(d.label, maxLines = 1, softWrap = false, fontSize = 10.sp) },
                         )
                     }
                 }
