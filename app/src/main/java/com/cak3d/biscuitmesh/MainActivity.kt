@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Apps
@@ -313,13 +314,16 @@ private fun MainShell(vm: MainViewModel) {
                             if (id == NavCatalog.HELP) {
                                 com.cak3d.biscuitmesh.ui.HelpButton(
                                     "This screen",
-                                    "Tap \"Explore this page\", then tap any highlighted part of the screen to learn what it is and how to use it. The bottom tabs and these top icons are tagged on every screen. Rearrange them all in Settings → Navigation.")
+                                    "Tap \"Explore this page\", then tap any highlighted part of the screen to learn what it is and how to use it. The bottom tabs and these top icons are tagged on every screen. Rearrange them all in Settings → Navigation.",
+                                    compact = true)
                             } else {
                                 val d = NavCatalog.byId(id) ?: return@forEach
+                                // Compact so the screen title (FLEET, BLUETOOTH, …) still fits
+                                // beside a full row of top icons on narrower phones (e.g. S24).
                                 IconButton(
                                     onClick = { if (currentRoute != d.id) nav.navigate(d.id) },
-                                    modifier = Modifier.help(d.label, "Opens ${d.label}. Rearrange the top icons in Settings → Navigation."),
-                                ) { Icon(d.icon, contentDescription = d.label) }
+                                    modifier = Modifier.size(38.dp).help(d.label, "Opens ${d.label}. Rearrange the top icons in Settings → Navigation."),
+                                ) { Icon(d.icon, contentDescription = d.label, modifier = Modifier.size(22.dp)) }
                             }
                         }
                     },

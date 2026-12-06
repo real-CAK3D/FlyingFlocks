@@ -2,6 +2,7 @@ package com.cak3d.biscuitmesh.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,10 +30,11 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HelpButton(title: String, body: String, items: List<Pair<String, String>>? = null) {
+fun HelpButton(title: String, body: String, items: List<Pair<String, String>>? = null, compact: Boolean = false) {
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }) {
-        Icon(Icons.Default.HelpOutline, contentDescription = "What is this?")
+    IconButton(onClick = { open = true }, modifier = if (compact) Modifier.size(38.dp) else Modifier) {
+        Icon(Icons.Default.HelpOutline, contentDescription = "What is this?",
+            modifier = if (compact) Modifier.size(22.dp) else Modifier)
     }
     val help = LocalHelp.current
     if (open) {
